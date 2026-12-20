@@ -12,6 +12,8 @@ Menu_Item :: struct {
 	shortcut:  string, // display only, e.g. "Ctrl+S"
 	separator: bool,
 	disabled:  bool,
+	checked:   ^Bool_Model, // nil: plain item; else toggled on choose and
+	// marked while on. Not owned: it must outlive the menu bar.
 }
 
 MENU_SEPARATOR :: Menu_Item {
@@ -138,6 +140,9 @@ choose :: proc(ctx: ^Context, mb: ^Menu_Bar, i: int) {
 		return
 	}
 	menu_bar_close(mb)
+	if it.checked != nil {
+		bool_model_toggle(it.checked)
+	}
 	ctx_activate(ctx, it.id)
 }
 
@@ -263,6 +268,9 @@ menu_bar_draw_overlay :: proc(c: ^Canvas, ctx: ^Context, mb: ^Menu_Bar) {
 		hot := on || it.disabled ? st : t.menu_hotkey
 		canvas_fill(c, {pr.x + 1, y, pr.w - 2, 1}, ' ', st)
 		draw_markup(c, pr.x + 2, y, parse_markup(it.text), st, hot)
+		if it.checked != nil && it.checked.value {
+			canvas_put(c, pr.x + 1, y, t.glyphs.menu_check, st)
+		}
 		if len(it.shortcut) > 0 {
 			sx := right - 1 - text_width(it.shortcut)
 			canvas_text(c, sx, y, it.shortcut, st)

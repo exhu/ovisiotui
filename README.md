@@ -17,7 +17,9 @@ A port of the D library *dvisiotui*.
   dialogs size themselves and centre.
 * Windows are **tiled panes** (`Pane`, `Split`: drag the seam with the
   mouse); only one **modal `Dialog`** at a time (with shadow). Drop-down
-  menus are drawn as a transient overlay.
+  menus are drawn as a transient overlay. A menu item can be `disabled`
+  or `checked`; a checked item toggles a `Bool_Model` when chosen and shows
+  a mark while on.
 * Keyboard and mouse everywhere (click, double click, drag select, wheel,
   scroll bars, hot keys, Tab/arrows, F10 menu).
 * **Themes**: `turbo_vision()` (default), `turbo_vision_ascii()` (7-bit

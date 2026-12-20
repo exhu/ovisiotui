@@ -325,6 +325,67 @@ test_menu_hides_cursor :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_menu_checked_item :: proc(t: ^testing.T) {
+	// A checked item toggles its Bool_Model when chosen and shows a mark
+	// while on. A disabled checked item cannot be chosen.
+	wrap, keep: tui.Bool_Model
+	tui.bool_model_init(&wrap)
+	tui.bool_model_init(&keep)
+	h: Harness
+	harness_init(&h, 60, 20)
+	defer harness_destroy(&h)
+	app, be := &h.app, &h.be
+	tui.desktop_set_menu(
+		app.desktop,
+		tui.new_menu_bar(
+			{
+				{"~O~ptions", {{text = "~W~rap", id = 300, checked = &wrap}}},
+				{
+					"~L~ock",
+					{
+						{
+							text = "~K~eep",
+							id = 301,
+							checked = &keep,
+							disabled = true,
+						},
+					},
+				},
+			},
+		),
+	)
+	tui.app_draw(app)
+	mark := fmt.tprintf("%cWrap", app.ctx.theme.glyphs.menu_check)
+
+	tui.test_backend_feed(be, "\x1bo") // Alt+O opens Options
+	pump(app)
+	tui.app_draw(app)
+	testing.expect(t, !strings.contains(screen_text(app), mark))
+
+	tui.test_backend_feed(be, "\r") // Enter chooses Wrap
+	evs := pump(app)
+	testing.expect(t, wrap.value)
+	testing.expect(t, saw(evs, .Activated, 300))
+
+	tui.test_backend_feed(be, "\x1bo")
+	pump(app)
+	tui.app_draw(app)
+	testing.expect(t, strings.contains(screen_text(app), mark))
+
+	tui.test_backend_feed(be, "\r") // and again: off
+	evs = pump(app)
+	testing.expect(t, !wrap.value)
+	testing.expect(t, saw(evs, .Activated, 300))
+
+	tui.test_backend_feed(be, "\x1bl") // Alt+L opens Lock: nothing enabled
+	pump(app)
+	tui.test_backend_feed(be, "\r")
+	evs = pump(app)
+	testing.expect(t, !keep.value)
+	testing.expect(t, !saw(evs, .Activated, 301))
+}
+
+@(test)
 test_progress_and_quit :: proc(t: ^testing.T) {
 	// Progress bar bound to a model; Ctrl-C quits.
 	h: Harness

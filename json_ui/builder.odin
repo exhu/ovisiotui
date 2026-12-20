@@ -769,6 +769,12 @@ parse_menu_bar :: proc(
 			it.shortcut = opt_string(io, "shortcut", "", ipath) or_return
 			enabled := opt_bool(io, "enabled", true, ipath) or_return
 			it.disabled = !enabled
+			if cv, has := io["checked"]; has {
+				cpath := field_path(ipath, "checked")
+				name := req_string(cv, cpath) or_return
+				m, _ := get_or_create(b, tui.Bool_Model, name, cpath) or_return
+				it.checked = m
+			}
 		}
 		menus[i].items = items
 	}

@@ -228,6 +228,46 @@ test_json_desktop :: proc(t: ^testing.T) {
 	testing.expect(t, dlg.done && dlg.result == tui.ID_CANCEL)
 }
 
+MENU_CHECKED_JSON :: `{
+  "type": "desktop",
+  "models": { "wrap": { "type": "bool", "value": true } },
+  "menu": [
+    { "title": "~O~ptions", "items": [
+      { "text": "~W~rap", "id": 300, "checked": "wrap" }
+    ] }
+  ],
+  "root": {
+    "type": "pane",
+    "title": "Doc",
+    "child": { "type": "checkbox", "label": "Wrap lines", "model": "wrap" }
+  }
+}`
+
+// A menu item's "checked" shares the named Bool_Model with a checkbox.
+@(test)
+test_json_menu_checked :: proc(t: ^testing.T) {
+	doc, err := ui.parse(MENU_CHECKED_JSON)
+	testing.expect_value(t, err, nil)
+	defer ui.destroy(doc)
+
+	h: Harness
+	harness_init(&h, 60, 20)
+	defer harness_destroy(&h)
+	app := &h.app
+	ui.apply(doc, app)
+	tui.app_draw(app)
+	testing.expect(t, ui.bool_model(doc, "wrap").value)
+	testing.expect(t, strings.contains(screen_text(app), "[X] Wrap lines"))
+
+	tui.test_backend_feed(&h.be, "\x1bo") // Alt+O, Enter: menu toggles
+	pump(app)
+	tui.test_backend_feed(&h.be, "\r")
+	pump(app)
+	testing.expect(t, !ui.bool_model(doc, "wrap").value)
+	tui.app_draw(app)
+	testing.expect(t, strings.contains(screen_text(app), "[ ] Wrap lines"))
+}
+
 // The example JSON files load and render headlessly.
 @(test)
 test_json_example_files :: proc(t: ^testing.T) {

@@ -18,6 +18,7 @@ Glyphs :: struct {
 	scroll_track, scroll_thumb:    rune,
 	progress_full, progress_empty: rune,
 	check_on, check_off:           string,
+	menu_check:                    rune,
 	radio_on, radio_off:           string,
 	button_shadow_right:           rune,
 	button_shadow_bottom:          rune,
@@ -85,6 +86,7 @@ UNICODE_GLYPHS :: Glyphs {
 	button_shadow_right  = '▄',
 	button_shadow_bottom = '▀',
 	list_marker          = '►',
+	menu_check           = '✓',
 }
 
 ASCII_GLYPHS :: Glyphs {
@@ -107,4 +109,5 @@ ASCII_GLYPHS :: Glyphs {
 	button_shadow_right  = ' ',
 	button_shadow_bottom = ' ',
 	list_marker          = '>',
+	menu_check           = 'x',
 }

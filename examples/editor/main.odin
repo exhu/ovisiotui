@@ -18,11 +18,13 @@ CMD_FIND :: 105
 CMD_FIND_NEXT :: 106
 CMD_GOTO :: 107
 CMD_ABOUT :: 108
+CMD_READ_ONLY :: 109
 
 Editor :: struct {
 	app:           ^tui.App,
 	doc:           tui.Text_Model,
 	pos:           tui.Text_Model,
+	read_only:     tui.Bool_Model,
 	ta:            ^tui.Text_Area,
 	pane:          ^tui.Pane,
 	path:          string, // owned
@@ -43,6 +45,7 @@ main :: proc() {
 		delete(e.last_find)
 	}
 	e.saved_version = e.doc.version
+	tui.bool_model_init(&e.read_only)
 
 	app: tui.App
 	tui.app_init(&app)
@@ -77,6 +80,12 @@ main :: proc() {
 							shortcut = "F8",
 						},
 						{text = "~G~o to line...", id = CMD_GOTO},
+						tui.MENU_SEPARATOR,
+						{
+							text = "~R~ead only",
+							id = CMD_READ_ONLY,
+							checked = &e.read_only,
+						},
 					},
 				},
 				{"~H~elp", {{text = "~A~bout", id = CMD_ABOUT}}},
@@ -101,6 +110,7 @@ main :: proc() {
 
 	for ev in tui.app_poll(&app) {
 		free_all(context.temp_allocator)
+		e.ta.read_only = e.read_only.value
 		tui.text_model_set(
 			&e.pos,
 			fmt.tprintf(
@@ -161,6 +171,8 @@ main :: proc() {
 				}
 				delete(s)
 			}
+		case CMD_READ_ONLY:
+		// The toggle already happened; the loop above applies it.
 		case CMD_ABOUT:
 			tui.app_message_box(&app, "About", "ovisiotui editor demo")
 		case CMD_QUIT:
