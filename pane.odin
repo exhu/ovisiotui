@@ -14,8 +14,9 @@ new_pane :: proc(
 	title: string,
 	child: ^Widget = nil,
 	allocator := context.allocator,
+	loc := #caller_location,
 ) -> ^Pane {
-	p := new_widget(Pane, allocator)
+	p := new_widget(Pane, allocator, loc)
 	pane_init(p, title, child)
 	p.weight_x, p.weight_y = 1, 1
 	return p
@@ -41,8 +42,8 @@ pane_set_child :: proc(p: ^Pane, w: ^Widget) {
 	}
 }
 
-pane_set_title :: proc(p: ^Pane, title: string) {
-	t := clone(title, p.allocator)
+pane_set_title :: proc(p: ^Pane, title: string, loc := #caller_location) {
+	t := clone(title, p.allocator, loc)
 	delete(p.title, p.allocator)
 	p.title = t
 }
@@ -116,8 +117,9 @@ new_dialog :: proc(
 	title: string,
 	content: ^Widget = nil,
 	allocator := context.allocator,
+	loc := #caller_location,
 ) -> ^Dialog {
-	d := new_widget(Dialog, allocator)
+	d := new_widget(Dialog, allocator, loc)
 	pane_init(d, title, nil)
 	d.pad_x, d.pad_y = 2, 1
 	d.esc_cancels = true
@@ -196,8 +198,9 @@ new_split :: proc(
 	a, b: ^Widget,
 	ratio := 0.5,
 	allocator := context.allocator,
+	loc := #caller_location,
 ) -> ^Split {
-	s := new_widget(Split, allocator)
+	s := new_widget(Split, allocator, loc)
 	s.side_by_side = side_by_side
 	s.kids = {a, b}
 	s.ratio = ratio

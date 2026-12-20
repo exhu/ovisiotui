@@ -19,8 +19,11 @@ Desktop :: struct {
 	kids_buf:     [4]^Widget,
 }
 
-new_desktop :: proc(allocator := context.allocator) -> ^Desktop {
-	return new_widget(Desktop, allocator)
+new_desktop :: proc(
+	allocator := context.allocator,
+	loc := #caller_location,
+) -> ^Desktop {
+	return new_widget(Desktop, allocator, loc)
 }
 
 // Replace the tiled root (owned); the previous one is destroyed.

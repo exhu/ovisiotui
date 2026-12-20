@@ -33,6 +33,10 @@ g_tracking: mem.Tracking_Allocator
 memcheck_begin :: proc() -> runtime.Allocator {
 	when TRACK_MEMORY {
 		mem.tracking_allocator_init(&g_tracking, context.allocator)
+		// Record bad frees instead of panicking with the terminal still in
+		// raw mode; they are reported at exit with the leaks.
+		g_tracking.bad_free_callback =
+			mem.tracking_allocator_bad_free_callback_add_to_array
 		return mem.tracking_allocator(&g_tracking)
 	} else {
 		return context.allocator

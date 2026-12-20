@@ -84,9 +84,10 @@ text_model_init :: proc(
 	m: ^Text_Model,
 	text := "",
 	allocator := context.allocator,
+	loc := #caller_location,
 ) {
 	m.allocator = allocator
-	m.text = clone(text, allocator)
+	m.text = clone(text, allocator, loc)
 }
 
 text_model_destroy :: proc(m: ^Text_Model) {
@@ -94,12 +95,12 @@ text_model_destroy :: proc(m: ^Text_Model) {
 	m.text = ""
 }
 
-text_model_set :: proc(m: ^Text_Model, text: string) {
+text_model_set :: proc(m: ^Text_Model, text: string, loc := #caller_location) {
 	if text == m.text {
 		return
 	}
 	// `text` may alias the current value: copy before freeing.
-	s := clone(text, m.allocator)
+	s := clone(text, m.allocator, loc)
 	delete(m.text, m.allocator)
 	m.text = s
 	m.version += 1
@@ -161,10 +162,11 @@ list_model_init :: proc(
 	m: ^List_Model,
 	items: []string = nil,
 	allocator := context.allocator,
+	loc := #caller_location,
 ) {
-	m.items = make([dynamic]string, 0, len(items), allocator)
+	m.items = make([dynamic]string, 0, len(items), allocator, loc)
 	for it in items {
-		append(&m.items, clone(it, allocator))
+		append(&m.items, clone(it, allocator, loc))
 	}
 }
 
@@ -187,10 +189,14 @@ list_model_len :: proc "contextless" (m: ^List_Model) -> int {
 }
 
 // Replace all items (copied); keeps the selection in range, scrolls to top.
-list_model_set_items :: proc(m: ^List_Model, items: []string) {
+list_model_set_items :: proc(
+	m: ^List_Model,
+	items: []string,
+	loc := #caller_location,
+) {
 	list_model_free_items(m)
 	for it in items {
-		append(&m.items, clone(it, m.items.allocator))
+		append(&m.items, clone(it, m.items.allocator, loc))
 	}
 	m.selected = max(0, min(m.selected, len(m.items) - 1))
 	m.top = 0
@@ -217,8 +223,8 @@ list_model_current :: proc "contextless" (m: ^List_Model) -> string {
 	return len(m.items) > 0 ? m.items[m.selected] : ""
 }
 
-list_model_add :: proc(m: ^List_Model, s: string) {
-	append(&m.items, clone(s, m.items.allocator))
+list_model_add :: proc(m: ^List_Model, s: string, loc := #caller_location) {
+	append(&m.items, clone(s, m.items.allocator, loc))
 	m.version += 1
 }
 
@@ -259,11 +265,15 @@ progress_model_set :: proc "contextless" (m: ^Progress_Model, value: f64) {
 	}
 }
 
-progress_model_set_label :: proc(m: ^Progress_Model, label: string) {
+progress_model_set_label :: proc(
+	m: ^Progress_Model,
+	label: string,
+	loc := #caller_location,
+) {
 	if label == m.label {
 		return
 	}
-	s := clone(label, m.allocator)
+	s := clone(label, m.allocator, loc)
 	delete(m.label, m.allocator)
 	m.label = s
 	m.version += 1
@@ -287,11 +297,15 @@ action_model_trigger :: proc "contextless" (m: ^Action_Model) {
 
 // Copy a string; the empty string is not allocated.
 @(private)
-clone :: proc(s: string, allocator := context.allocator) -> string {
+clone :: proc(
+	s: string,
+	allocator := context.allocator,
+	loc := #caller_location,
+) -> string {
 	if len(s) == 0 {
 		return ""
 	}
-	b := make([]u8, len(s), allocator)
+	b := make([]u8, len(s), allocator, loc)
 	copy(b, s)
 	return string(b)
 }

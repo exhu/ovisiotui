@@ -28,11 +28,12 @@ Text_Area :: struct {
 new_text_area :: proc(
 	m: ^Text_Model = nil,
 	allocator := context.allocator,
+	loc := #caller_location,
 ) -> ^Text_Area {
-	ta := new_widget(Text_Area, allocator)
-	text_model_init(&ta.own_model, "", allocator)
+	ta := new_widget(Text_Area, allocator, loc)
+	text_model_init(&ta.own_model, "", allocator, loc)
 	ta.model = m != nil ? m : &ta.own_model
-	ta.lines = make([dynamic]Line, allocator)
+	ta.lines = make([dynamic]Line, allocator, loc)
 	ta.seen = max(u32)
 	ta.weight_x, ta.weight_y = 1, 1
 	return ta

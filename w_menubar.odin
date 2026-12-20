@@ -34,17 +34,18 @@ Menu_Bar :: struct {
 new_menu_bar :: proc(
 	menus: []Menu,
 	allocator := context.allocator,
+	loc := #caller_location,
 ) -> ^Menu_Bar {
-	mb := new_widget(Menu_Bar, allocator)
-	mb.menus = make([]Menu, len(menus), allocator)
+	mb := new_widget(Menu_Bar, allocator, loc)
+	mb.menus = make([]Menu, len(menus), allocator, loc)
 	for m, i in menus {
-		items := make([]Menu_Item, len(m.items), allocator)
+		items := make([]Menu_Item, len(m.items), allocator, loc)
 		for it, j in m.items {
 			items[j] = it
-			items[j].text = clone(it.text, allocator)
-			items[j].shortcut = clone(it.shortcut, allocator)
+			items[j].text = clone(it.text, allocator, loc)
+			items[j].shortcut = clone(it.shortcut, allocator, loc)
 		}
-		mb.menus[i] = {clone(m.title, allocator), items}
+		mb.menus[i] = {clone(m.title, allocator, loc), items}
 	}
 	mb.open_idx = -1
 	return mb
@@ -288,12 +289,13 @@ Status_Bar :: struct {
 new_status_bar :: proc(
 	items: []Status_Item,
 	allocator := context.allocator,
+	loc := #caller_location,
 ) -> ^Status_Bar {
-	sb := new_widget(Status_Bar, allocator)
-	sb.items = make([]Status_Item, len(items), allocator)
+	sb := new_widget(Status_Bar, allocator, loc)
+	sb.items = make([]Status_Item, len(items), allocator, loc)
 	for it, i in items {
 		sb.items[i] = it
-		sb.items[i].text = clone(it.text, allocator)
+		sb.items[i].text = clone(it.text, allocator, loc)
 	}
 	return sb
 }

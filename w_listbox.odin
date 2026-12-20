@@ -18,9 +18,10 @@ List_Box :: struct {
 new_list_box :: proc(
 	m: ^List_Model = nil,
 	allocator := context.allocator,
+	loc := #caller_location,
 ) -> ^List_Box {
-	lb := new_widget(List_Box, allocator)
-	list_model_init(&lb.own_model, nil, allocator)
+	lb := new_widget(List_Box, allocator, loc)
+	list_model_init(&lb.own_model, nil, allocator, loc)
 	lb.model = m != nil ? m : &lb.own_model
 	lb.pref_width, lb.pref_height = 24, 8
 	lb.last_sel = -1

@@ -21,11 +21,12 @@ Text_Input :: struct {
 new_text_input :: proc(
 	m: ^Text_Model = nil,
 	allocator := context.allocator,
+	loc := #caller_location,
 ) -> ^Text_Input {
-	ti := new_widget(Text_Input, allocator)
-	text_model_init(&ti.own_model, "", allocator)
+	ti := new_widget(Text_Input, allocator, loc)
+	text_model_init(&ti.own_model, "", allocator, loc)
 	ti.model = m != nil ? m : &ti.own_model
-	ti.buf = make([dynamic]rune, allocator)
+	ti.buf = make([dynamic]rune, allocator, loc)
 	ti.seen = max(u32)
 	ti.pref_width = 20
 	ti.weight_x = 1

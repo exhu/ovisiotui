@@ -70,20 +70,29 @@ new_box :: proc(
 	vertical: bool,
 	gap := 0,
 	allocator := context.allocator,
+	loc := #caller_location,
 ) -> ^Box {
-	b := new_widget(Box, allocator)
-	b.kids = make([dynamic]^Widget, allocator)
+	b := new_widget(Box, allocator, loc)
+	b.kids = make([dynamic]^Widget, allocator, loc)
 	b.vertical = vertical
 	b.gap = gap
 	return b
 }
 
-hbox :: proc(gap := 1, allocator := context.allocator) -> ^Box {
-	return new_box(false, gap, allocator)
+hbox :: proc(
+	gap := 1,
+	allocator := context.allocator,
+	loc := #caller_location,
+) -> ^Box {
+	return new_box(false, gap, allocator, loc)
 }
 
-vbox :: proc(gap := 0, allocator := context.allocator) -> ^Box {
-	return new_box(true, gap, allocator)
+vbox :: proc(
+	gap := 0,
+	allocator := context.allocator,
+	loc := #caller_location,
+) -> ^Box {
+	return new_box(true, gap, allocator, loc)
 }
 
 // Add a child (the box takes ownership); `weight` >= 0 sets its share of
@@ -181,9 +190,13 @@ Grid :: struct {
 	gap_x, gap_y: int,
 }
 
-new_grid :: proc(cols: int, allocator := context.allocator) -> ^Grid {
-	g := new_widget(Grid, allocator)
-	g.kids = make([dynamic]^Widget, allocator)
+new_grid :: proc(
+	cols: int,
+	allocator := context.allocator,
+	loc := #caller_location,
+) -> ^Grid {
+	g := new_widget(Grid, allocator, loc)
+	g.kids = make([dynamic]^Widget, allocator, loc)
 	g.cols = max(cols, 1)
 	g.gap_x = 1
 	return g
@@ -274,8 +287,9 @@ new_spacer :: proc(
 	h := 0,
 	weight := 0,
 	allocator := context.allocator,
+	loc := #caller_location,
 ) -> ^Spacer {
-	s := new_widget(Spacer, allocator)
+	s := new_widget(Spacer, allocator, loc)
 	s.w, s.h = w, h
 	s.weight_x, s.weight_y = weight, weight
 	s.stretch = false

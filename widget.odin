@@ -189,8 +189,12 @@ Widget_Variant :: union {
 }
 
 // Allocate a concrete widget and link its variant (like core:odin/ast).
-new_widget :: proc($T: typeid, allocator := context.allocator) -> ^T {
-	w := new(T, allocator)
+new_widget :: proc(
+	$T: typeid,
+	allocator := context.allocator,
+	loc := #caller_location,
+) -> ^T {
+	w := new(T, allocator, loc)
 	w.variant = w
 	w.allocator = allocator
 	w.stretch = true

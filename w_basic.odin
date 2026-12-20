@@ -22,9 +22,10 @@ new_label_text :: proc(
 	text: string,
 	target: ^Widget = nil,
 	allocator := context.allocator,
+	loc := #caller_location,
 ) -> ^Label {
-	l := new_widget(Label, allocator)
-	l.text = clone(text, allocator)
+	l := new_widget(Label, allocator, loc)
+	l.text = clone(text, allocator, loc)
 	l.target = target
 	l.stretch = false
 	return l
@@ -33,8 +34,9 @@ new_label_text :: proc(
 new_label_model :: proc(
 	m: ^Text_Model,
 	allocator := context.allocator,
+	loc := #caller_location,
 ) -> ^Label {
-	l := new_widget(Label, allocator)
+	l := new_widget(Label, allocator, loc)
 	l.model = m
 	l.stretch = false
 	return l
@@ -45,8 +47,8 @@ new_label :: proc {
 	new_label_model,
 }
 
-label_set_text :: proc(l: ^Label, text: string) {
-	t := clone(text, l.allocator)
+label_set_text :: proc(l: ^Label, text: string, loc := #caller_location) {
+	t := clone(text, l.allocator, loc)
 	delete(l.text, l.allocator)
 	l.text = t
 }
@@ -89,8 +91,11 @@ Separator :: struct {
 	using widget: Widget,
 }
 
-new_separator :: proc(allocator := context.allocator) -> ^Separator {
-	return new_widget(Separator, allocator)
+new_separator :: proc(
+	allocator := context.allocator,
+	loc := #caller_location,
+) -> ^Separator {
+	return new_widget(Separator, allocator, loc)
 }
 
 separator_draw :: proc(c: ^Canvas, ctx: ^Context, s: ^Separator) {
@@ -118,9 +123,10 @@ new_button :: proc(
 	id := 0,
 	closes := false,
 	allocator := context.allocator,
+	loc := #caller_location,
 ) -> ^Button {
-	b := new_widget(Button, allocator)
-	b.label = clone(text, allocator)
+	b := new_widget(Button, allocator, loc)
+	b.label = clone(text, allocator, loc)
 	b.id = id
 	b.closes = closes
 	b.stretch = false
@@ -244,9 +250,10 @@ new_checkbox :: proc(
 	text: string,
 	m: ^Bool_Model = nil,
 	allocator := context.allocator,
+	loc := #caller_location,
 ) -> ^Checkbox {
-	cb := new_widget(Checkbox, allocator)
-	cb.label = clone(text, allocator)
+	cb := new_widget(Checkbox, allocator, loc)
+	cb.label = clone(text, allocator, loc)
 	cb.model = m != nil ? m : &cb.own_model
 	cb.stretch = false
 	return cb
@@ -307,11 +314,12 @@ new_radio_group :: proc(
 	labels: []string,
 	m: ^Choice_Model = nil,
 	allocator := context.allocator,
+	loc := #caller_location,
 ) -> ^Radio_Group {
-	rg := new_widget(Radio_Group, allocator)
-	rg.items = make([]string, len(labels), allocator)
+	rg := new_widget(Radio_Group, allocator, loc)
+	rg.items = make([]string, len(labels), allocator, loc)
 	for l, i in labels {
-		rg.items[i] = clone(l, allocator)
+		rg.items[i] = clone(l, allocator, loc)
 	}
 	rg.model = m != nil ? m : &rg.own_model
 	rg.stretch = false
@@ -409,8 +417,9 @@ Progress_Bar :: struct {
 new_progress_bar :: proc(
 	m: ^Progress_Model = nil,
 	allocator := context.allocator,
+	loc := #caller_location,
 ) -> ^Progress_Bar {
-	pb := new_widget(Progress_Bar, allocator)
+	pb := new_widget(Progress_Bar, allocator, loc)
 	progress_model_init(&pb.own_model, allocator)
 	pb.model = m != nil ? m : &pb.own_model
 	pb.show_percent = true
