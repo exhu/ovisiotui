@@ -1,0 +1,238 @@
+{
+  "type": "desktop",
+  "theme": "turboVision",
+  "ids": {
+    "run": 100,
+    "reset": 101,
+    "settings": 102,
+    "applyPreset": 103,
+    "about": 104,
+    "quit": 105
+  },
+  "models": {
+    "project": { "type": "text", "value": "ovisiotui-demo" },
+    "mode": { "type": "choice", "selected": 1 },
+    "runTests": { "type": "bool", "value": true },
+    "verbose": { "type": "bool", "value": false },
+    "strip": { "type": "bool", "value": false },
+    "presets": {
+      "type": "list",
+      "items": [
+        "Fast Debug",
+        "Standard Dev",
+        "Release Build",
+        "Minimal Strip"
+      ],
+      "selected": 1
+    },
+    "progress": { "type": "progress", "value": 0.0, "label": "Idle" },
+    "summary": { "type": "text", "value": "" },
+    "statusInfo": { "type": "text", "value": "Ready " },
+    "endpoint": { "type": "text", "value": "https://build.local" },
+    "token": { "type": "text", "value": "" },
+    "dryRun": { "type": "bool", "value": true }
+  },
+  "menu": [
+    {
+      "title": "~F~ile",
+      "items": [
+        { "text": "~S~ettings...", "id": "settings", "shortcut": "F3" },
+        "---",
+        { "text": "E~x~it", "id": "quit", "shortcut": "Alt+X" }
+      ]
+    },
+    {
+      "title": "~A~ctions",
+      "items": [
+        { "text": "~R~un Build", "id": "run", "shortcut": "F2" },
+        { "text": "R~e~set Defaults", "id": "reset" }
+      ]
+    },
+    {
+      "title": "~H~elp",
+      "items": [
+        { "text": "~A~bout", "id": "about" }
+      ]
+    }
+  ],
+  "status": {
+    "items": [
+      { "text": "~F2~ Run", "key": "f2", "id": "run" },
+      { "text": "~F3~ Settings", "key": "f3", "id": "settings" },
+      { "text": "~F10~ Menu" }
+    ],
+    "info": "statusInfo"
+  },
+  "root": {
+    "type": "split",
+    "orientation": "horizontal",
+    "ratio": 0.58,
+    "children": [
+      {
+        "type": "pane",
+        "title": "Build Configuration",
+        "padX": 2,
+        "padY": 1,
+        "child": {
+          "type": "vbox",
+          "gap": 1,
+          "children": [
+            {
+              "type": "grid",
+              "cols": 2,
+              "gapX": 2,
+              "gapY": 1,
+              "children": [
+                {
+                  "type": "label",
+                  "text": "~P~roject:",
+                  "target": "projectIn"
+                },
+                {
+                  "type": "textinput",
+                  "name": "projectIn",
+                  "model": "project",
+                  "prefWidth": 22
+                },
+                { "type": "label", "text": "Mode:" },
+                {
+                  "type": "radiogroup",
+                  "model": "mode",
+                  "items": ["~D~ebug", "Rel~W~ithDebInfo", "Re~l~ease"]
+                },
+                { "type": "label", "text": "Options:" },
+                {
+                  "type": "vbox",
+                  "gap": 0,
+                  "children": [
+                    {
+                      "type": "checkbox",
+                      "label": "Run ~t~ests",
+                      "model": "runTests"
+                    },
+                    {
+                      "type": "checkbox",
+                      "label": "~V~erbose logs",
+                      "model": "verbose"
+                    },
+                    {
+                      "type": "checkbox",
+                      "label": "Strip s~y~mbols",
+                      "model": "strip"
+                    }
+                  ]
+                }
+              ]
+            },
+            { "type": "separator" },
+            { "type": "progress", "model": "progress", "prefWidth": 32 },
+            {
+              "type": "hbox",
+              "gap": 2,
+              "align": "center",
+              "children": [
+                {
+                  "type": "button",
+                  "label": "~R~un",
+                  "id": "run",
+                  "action": "runAction"
+                },
+                { "type": "button", "label": "R~e~set", "id": "reset" },
+                { "type": "button", "label": "~S~ettings", "id": "settings" }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "type": "split",
+        "orientation": "vertical",
+        "ratio": 0.45,
+        "children": [
+          {
+            "type": "pane",
+            "title": "Presets (Enter / Double-click)",
+            "child": {
+              "type": "vbox",
+              "gap": 0,
+              "children": [
+                {
+                  "type": "label",
+                  "text": "Pr~e~set list:",
+                  "target": "presetList"
+                },
+                {
+                  "type": "listbox",
+                  "name": "presetList",
+                  "model": "presets",
+                  "id": "applyPreset",
+                  "prefHeight": 5,
+                  "weight": 1
+                }
+              ]
+            }
+          },
+          {
+            "type": "pane",
+            "title": "Live Summary (Pulled from Models)",
+            "child": {
+              "type": "label",
+              "model": "summary"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "focus": "projectIn",
+  "dialogs": {
+    "settings": {
+      "type": "dialog",
+      "title": "Remote Settings",
+      "content": {
+        "type": "grid",
+        "cols": 2,
+        "gapX": 2,
+        "gapY": 1,
+        "children": [
+          { "type": "label", "text": "~E~ndpoint:", "target": "endpointIn" },
+          {
+            "type": "textinput",
+            "name": "endpointIn",
+            "model": "endpoint",
+            "prefWidth": 28
+          },
+          { "type": "label", "text": "~T~oken:", "target": "tokenIn" },
+          {
+            "type": "textinput",
+            "name": "tokenIn",
+            "model": "token",
+            "password": true,
+            "prefWidth": 28
+          },
+          { "type": "label", "text": "" },
+          {
+            "type": "checkbox",
+            "label": "~D~ry run only",
+            "model": "dryRun"
+          }
+        ]
+      },
+      "buttons": [
+        { "label": "~O~K", "id": "ok", "default": true },
+        { "label": "~C~ancel", "id": "cancel" }
+      ]
+    },
+    "about": {
+      "type": "dialog",
+      "title": "About json_app",
+      "content": {
+        "type": "label",
+        "text": "ovisiotui JSON UI example.\n\nLayout, menus, status bar, and dialogs\nare loaded from examples/json_app.json\nand wired to pull-based versioned models."
+      },
+      "buttons": [
+        { "label": "~O~K", "id": "ok", "default": true }
+      ]
+    }
+  }
+}

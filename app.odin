@@ -241,18 +241,17 @@ app_run_modal :: proc(app: ^App, d: ^Dialog) -> int {
 	app_show(app, d)
 	for !d.done {
 		if _, ok := app_poll(app); !ok {
-			abort_modal(app, d)
+			app_abort_modal(app, d)
 			return ID_CANCEL
 		}
 	}
 	return d.result
 }
 
-// The loop of a modal dialog got `Quit`: take the dialog off the desktop
-// (its owner is about to destroy it) and post `Quit` again for the outer
-// loop.
-@(private)
-abort_modal :: proc(app: ^App, d: ^Dialog) {
+// For custom modal loops: call when `app_poll` returned false (Quit) while
+// `d` is shown. Takes the dialog off the desktop (its owner is about to
+// destroy it), marks it cancelled and posts `Quit` again for the outer loop.
+app_abort_modal :: proc(app: ^App, d: ^Dialog) {
 	if app.desktop.modal == d {
 		desktop_close(&app.ctx, app.desktop)
 	}

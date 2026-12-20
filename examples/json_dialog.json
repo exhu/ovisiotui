@@ -1,0 +1,59 @@
+{
+  "type": "dialog",
+  "title": "User Profile",
+  "theme": "turboVision",
+  "content": {
+    "type": "grid",
+    "cols": 2,
+    "gapX": 2,
+    "gapY": 1,
+    "children": [
+      { "type": "label", "text": "~N~ame:", "target": "nameIn" },
+      {
+        "type": "textinput",
+        "name": "nameIn",
+        "model": "name",
+        "text": "Ada Lovelace",
+        "prefWidth": 26
+      },
+      { "type": "label", "text": "~P~assword:", "target": "passIn" },
+      {
+        "type": "textinput",
+        "name": "passIn",
+        "model": "password",
+        "password": true,
+        "prefWidth": 26
+      },
+      { "type": "label", "text": "Role:" },
+      {
+        "type": "radiogroup",
+        "model": "role",
+        "selected": 1,
+        "items": ["~G~uest", "~D~eveloper", "~A~dmin"]
+      },
+      { "type": "label", "text": "Notifications:" },
+      {
+        "type": "vbox",
+        "children": [
+          {
+            "type": "checkbox",
+            "label": "Email ~a~lerts",
+            "model": "emailAlerts",
+            "value": true
+          },
+          {
+            "type": "checkbox",
+            "label": "Weekly ~d~igest",
+            "model": "weeklyDigest",
+            "value": false
+          }
+        ]
+      }
+    ]
+  },
+  "focus": "nameIn",
+  "buttons": [
+    { "label": "~O~K", "id": "ok", "default": true, "action": "okAction" },
+    { "label": "~C~ancel", "id": "cancel" }
+  ]
+}

@@ -42,6 +42,13 @@ pane_set_child :: proc(p: ^Pane, w: ^Widget) {
 	}
 }
 
+// Detach and return the child without destroying it; the caller owns it.
+pane_take_child :: proc(p: ^Pane) -> ^Widget {
+	w := p.child
+	p.child = nil
+	return w
+}
+
 pane_set_title :: proc(p: ^Pane, title: string, loc := #caller_location) {
 	t := clone(title, p.allocator, loc)
 	delete(p.title, p.allocator)
@@ -208,6 +215,14 @@ new_split :: proc(
 	b.parent = s
 	s.weight_x, s.weight_y = 1, 1
 	return s
+}
+
+// Detach and return both children without destroying them; the split is
+// left empty and should be destroyed.
+split_take_children :: proc(s: ^Split) -> [2]^Widget {
+	kids := s.kids
+	s.kids = {}
+	return kids
 }
 
 split_arrange :: proc(ctx: ^Context, s: ^Split) {

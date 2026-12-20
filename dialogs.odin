@@ -176,7 +176,7 @@ file_dialog :: proc(
 	for !d.done {
 		ev, alive := app_poll(app)
 		if !alive {
-			abort_modal(app, d)
+			app_abort_modal(app, d)
 			return "", false
 		}
 		if changed(&filter_w) {

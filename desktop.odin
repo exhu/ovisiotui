@@ -50,6 +50,31 @@ desktop_set_menu :: proc(d: ^Desktop, m: ^Menu_Bar) {
 	}
 }
 
+// Detach and return the tiled root without destroying it; the caller owns
+// it.
+desktop_take_root :: proc(d: ^Desktop) -> ^Widget {
+	w := d.root
+	d.root = nil
+	d.captured = nil
+	return w
+}
+
+// Detach and return the menu bar without destroying it.
+desktop_take_menu :: proc(d: ^Desktop) -> ^Menu_Bar {
+	m := d.menu
+	d.menu = nil
+	d.captured = nil
+	return m
+}
+
+// Detach and return the status bar without destroying it.
+desktop_take_status :: proc(d: ^Desktop) -> ^Status_Bar {
+	s := d.status
+	d.status = nil
+	d.captured = nil
+	return s
+}
+
 // Replace the status bar (owned); the previous one is destroyed.
 desktop_set_status :: proc(d: ^Desktop, s: ^Status_Bar) {
 	if d.status != nil && d.status != s {
@@ -94,6 +119,9 @@ desktop_arrange :: proc(ctx: ^Context, d: ^Desktop) {
 		x, y := r.x + (r.w - w) / 2, r.y + (r.h - h) / 2
 		widget_arrange(ctx, d.modal, {x, y, w, h})
 	}
+	// The focused widget may have been replaced (and freed) since the last
+	// frame: only compare pointers, never dereference a stale focus.
+	ensure_focus(ctx, d)
 }
 
 // The modal dialog if one is shown, otherwise the tiled root.
