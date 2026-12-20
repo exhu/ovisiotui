@@ -4,7 +4,9 @@
 #   make test             run the test suite (fails on leaks / bad frees)
 #   make debug            -debug + tracking allocator (leak report at exit)
 #   make asan             debug + AddressSanitizer (use after free, overflow)
-#   make run-<prog>       build and run; also run-debug-<prog>, run-asan-<prog>
+#   make small            release builds optimized for size, stripped
+#   make run-<prog>       build and run; also run-debug-<prog>, run-asan-<prog>,
+#                         run-small-<prog>
 #   make check            type-check everything with -vet -strict-style
 #   make fmt / lines80    format with odinfmt / list lines over 80 columns
 #
@@ -21,13 +23,17 @@ PROGRAMS := $(EXAMPLES) $(TOOLS)
 
 VET     := -vet -strict-style
 RELEASE := -o:speed
+# Size-optimized release; -s strips symbols at link time. For a few percent
+# more, at the cost of safety: make small SMALL="$(SMALL) -no-bounds-check
+# -disable-assert"
+SMALL   ?= -o:size -extra-linker-flags:-s
 DEBUG   := -debug -define:OVISIOTUI_TRACK_MEMORY=true
 ASAN    := $(DEBUG) -sanitize:address
 TESTS   := -define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true
 
 ODIN_FILES = $(shell find . -name '*.odin' -not -path './$(BUILD)/*')
 
-.PHONY: all release debug asan test test-debug test-asan check fmt lines80 \
+.PHONY: all release debug asan small test test-debug test-asan check fmt lines80 \
 	clean help
 
 all: release
@@ -38,10 +44,12 @@ help:
 release: $(PROGRAMS)
 debug: $(PROGRAMS:%=debug-%)
 asan: $(PROGRAMS:%=asan-%)
+small: $(PROGRAMS:%=small-%)
 
 # $(1) = program name, $(2) = source directory
 define PROGRAM_RULES
-.PHONY: $(1) debug-$(1) asan-$(1) run-$(1) run-debug-$(1) run-asan-$(1)
+.PHONY: $(1) debug-$(1) asan-$(1) small-$(1) run-$(1) run-debug-$(1) \
+	run-asan-$(1) run-small-$(1)
 $(1):
 	@mkdir -p $(BUILD)/release
 	$(ODIN) build $(2) $(VET) $(RELEASE) -out:$(BUILD)/release/$(1)
@@ -51,12 +59,17 @@ debug-$(1):
 asan-$(1):
 	@mkdir -p $(BUILD)/asan
 	$(ODIN) build $(2) $(VET) $(ASAN) -out:$(BUILD)/asan/$(1)
+small-$(1):
+	@mkdir -p $(BUILD)/small
+	$(ODIN) build $(2) $(VET) $(SMALL) -out:$(BUILD)/small/$(1)
 run-$(1): $(1)
 	$(BUILD)/release/$(1) $(ARGS)
 run-debug-$(1): debug-$(1)
 	$(BUILD)/debug/$(1) $(ARGS)
 run-asan-$(1): asan-$(1)
 	$(BUILD)/asan/$(1) $(ARGS)
+run-small-$(1): small-$(1)
+	$(BUILD)/small/$(1) $(ARGS)
 endef
 
 $(foreach p,$(EXAMPLES),$(eval $(call PROGRAM_RULES,$(p),examples/$(p))))

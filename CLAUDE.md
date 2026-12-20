@@ -19,10 +19,11 @@ say GPLv3.
 - `make test`: the test suite. `-define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true`
   makes leaks and bad frees fail it. `make test-asan` runs it under
   AddressSanitizer.
-- `make` / `make debug` / `make asan`: release / tracking-allocator / ASan
-  builds of all programs into `build/{release,debug,asan}/`.
-- `make run-<prog>`, `make run-debug-<prog>`, `make run-asan-<prog>`, with
-  `ARGS=...` for program arguments.
+- `make` / `make debug` / `make asan` / `make small`: release (`-o:speed`) /
+  tracking-allocator / ASan / size-optimized (`-o:size`, stripped; flags in
+  `SMALL`) builds of all programs into `build/{release,debug,asan,small}/`.
+- `make run-<prog>`, `make run-debug-<prog>`, `make run-asan-<prog>`,
+  `make run-small-<prog>`, with `ARGS=...` for program arguments.
 - `make fmt` runs `odinfmt -w` (config in `odinfmt.json`). Then run
   `make lines80`, which lists lines over 80 columns (tabs = 4). odinfmt does
   not always keep within 80, so fix those lines by hand, usually by

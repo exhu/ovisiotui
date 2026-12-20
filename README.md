@@ -109,6 +109,7 @@ Requires a recent Odin compiler (developed with `dev-2026-12`). Everything
 goes through the Makefile (`make help`):
 
     make                        # release builds of examples and tools → build/release
+    make small                  # size-optimized (-o:size), stripped → build/small
     make test                   # test suite; fails on leaks and bad frees
     make check                  # odin check -vet -strict-style everything
     make run-hello_dialog       # form dialog with every control
