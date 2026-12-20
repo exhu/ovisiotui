@@ -1,0 +1,223 @@
+package ovisiotui_tests
+
+import tui ".."
+import "core:strings"
+import "core:testing"
+
+@(test)
+test_rect :: proc(t: ^testing.T) {
+	r := tui.Rect{2, 2, 10, 5}
+	testing.expect(t, tui.rect_contains(r, 2, 2))
+	testing.expect(t, !tui.rect_contains(r, 12, 2))
+	testing.expect_value(
+		t,
+		tui.rect_intersect(r, {5, 0, 3, 4}),
+		tui.Rect{5, 2, 3, 2},
+	)
+	testing.expect(t, tui.rect_empty(tui.rect_intersect(r, {20, 0, 3, 4})))
+	testing.expect_value(t, tui.rect_inset(r, 1), tui.Rect{3, 3, 8, 3})
+}
+
+@(test)
+test_canvas_and_flusher :: proc(t: ^testing.T) {
+	c: tui.Canvas
+	tui.canvas_init(&c, 10, 3)
+	defer tui.canvas_destroy(&c)
+	tui.canvas_text(&c, 1, 1, "héllo", {})
+	testing.expect_value(t, tui.canvas_row_text(&c, 1), " héllo    ")
+	tui.canvas_push_clip(&c, {0, 0, 3, 3})
+	tui.canvas_text(&c, 0, 2, "abcdef", {})
+	tui.canvas_pop_clip(&c)
+	testing.expect_value(t, tui.canvas_row_text(&c, 2), "abc       ")
+
+	f: tui.Flusher
+	tui.flusher_init(&f)
+	defer tui.flusher_destroy(&f)
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	tui.flusher_flush(&f, &c, &b)
+	testing.expect(t, strings.builder_len(b) > 0)
+	strings.builder_reset(&b)
+	tui.flusher_flush(&f, &c, &b)
+	testing.expect_value(t, strings.builder_len(b), 0)
+	tui.canvas_put(&c, 0, 0, 'X', {})
+	tui.flusher_flush(&f, &c, &b)
+	n := strings.builder_len(b)
+	testing.expect(t, n > 0 && n < 30)
+}
+
+@(test)
+test_wide_chars :: proc(t: ^testing.T) {
+	c: tui.Canvas
+	tui.canvas_init(&c, 6, 1)
+	defer tui.canvas_destroy(&c)
+	testing.expect_value(t, tui.canvas_text(&c, 0, 0, "日本", {}), 4)
+	testing.expect_value(t, tui.canvas_row_text(&c, 0), "日本  ")
+	testing.expect_value(t, tui.text_width("a日e\u0301"), 4)
+}
+
+@(test)
+test_palette_mapping :: proc(t: ^testing.T) {
+	// DOS palette indices must map to the matching ANSI colours.
+	c: tui.Canvas
+	tui.canvas_init(&c, 3, 1)
+	defer tui.canvas_destroy(&c)
+	tui.canvas_put(&c, 0, 0, 'a', tui.st(.Red, .Blue))
+	tui.canvas_put(&c, 1, 0, 'b', tui.st(.Yellow, .Cyan))
+	tui.canvas_put(&c, 2, 0, 'c', tui.st(.Light_Red, .Brown))
+	f: tui.Flusher
+	tui.flusher_init(&f)
+	defer tui.flusher_destroy(&f)
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	tui.flusher_flush(&f, &c, &b)
+	s := strings.to_string(b)
+	testing.expect(t, strings.contains(s, "\x1b[0;31;44ma"))
+	testing.expect(t, strings.contains(s, "\x1b[0;93;46mb"))
+	testing.expect(t, strings.contains(s, "\x1b[0;91;43mc"))
+
+	f.true_color = false
+	tui.flusher_invalidate(&f)
+	tui.canvas_put(&c, 0, 0, 'd', tui.st(tui.rgb(255, 0, 0), tui.rgb(0, 0, 0)))
+	strings.builder_reset(&b)
+	tui.flusher_flush(&f, &c, &b)
+	testing.expect(t, strings.contains(strings.to_string(b), "38;5;196"))
+}
+
+feed :: proc(p: ^tui.Input_Parser, s: string, out: ^[dynamic]tui.Event) {
+	clear(out)
+	tui.parser_feed(p, transmute([]u8)s, out)
+}
+
+@(test)
+test_input_parser :: proc(t: ^testing.T) {
+	p: tui.Input_Parser
+	tui.parser_init(&p)
+	defer tui.parser_destroy(&p)
+	ev: [dynamic]tui.Event
+	defer delete(ev)
+
+	feed(&p, "a\x1b[A\x1b[1;5C\r\x03", &ev)
+	testing.expect_value(t, len(ev), 5)
+	testing.expect(t, tui.key_printable(ev[0].key) && ev[0].key.ch == 'a')
+	testing.expect_value(t, ev[1].key.key, tui.Key.Up)
+	testing.expect(t, ev[2].key.key == .Right && .Ctrl in ev[2].key.mods)
+	testing.expect_value(t, ev[3].key.key, tui.Key.Enter)
+	testing.expect(t, tui.key_is_char(ev[4].key, 'c', {.Ctrl}))
+
+	// partial escape
+	feed(&p, "\x1b", &ev)
+	testing.expect_value(t, len(ev), 0)
+	testing.expect(t, tui.parser_pending(&p))
+	clear(&ev)
+	tui.parser_flush_pending(&p, &ev)
+	testing.expect(t, len(ev) == 1 && ev[0].key.key == .Escape)
+
+	// alt + char, F-keys, utf-8
+	feed(&p, "\x1bx\x1b[15~\x1bOQ\xc3\xa9", &ev)
+	testing.expect_value(t, len(ev), 4)
+	testing.expect(t, .Alt in ev[0].key.mods && ev[0].key.ch == 'x')
+	testing.expect_value(t, ev[1].key.key, tui.Key.F5)
+	testing.expect_value(t, ev[2].key.key, tui.Key.F2)
+	testing.expect_value(t, ev[3].key.ch, 'é')
+
+	// split sequence
+	feed(&p, "\x1b[", &ev)
+	testing.expect_value(t, len(ev), 0)
+	feed(&p, "B", &ev)
+	testing.expect(t, len(ev) == 1 && ev[0].key.key == .Down)
+
+	// shift-tab, ctrl-home
+	feed(&p, "\x1b[Z\x1b[1;5H", &ev)
+	testing.expect(t, ev[0].key.key == .Backtab && .Shift in ev[0].key.mods)
+	testing.expect(t, ev[1].key.key == .Home && ev[1].key.mods == {.Ctrl})
+
+	// SGR mouse
+	feed(&p, "\x1b[<0;10;5M\x1b[<0;10;5m\x1b[<64;3;3M\x1b[<32;11;5M", &ev)
+	testing.expect_value(t, len(ev), 4)
+	m := ev[0].mouse
+	testing.expect(t, m.kind == .Press && m.x == 9 && m.y == 4)
+	testing.expect_value(t, ev[1].mouse.kind, tui.Mouse_Kind.Release)
+	testing.expect_value(t, ev[2].mouse.kind, tui.Mouse_Kind.Wheel_Up)
+	testing.expect_value(t, ev[3].mouse.kind, tui.Mouse_Kind.Drag)
+}
+
+@(test)
+test_event_queue :: proc(t: ^testing.T) {
+	q: tui.Event_Queue
+	tui.queue_init(&q)
+	defer tui.queue_destroy(&q)
+	tui.queue_post(&q, tui.event_of(.Timer))
+	tui.queue_post(&q, tui.event_of(.Activated, 7))
+	testing.expect_value(t, tui.queue_len(&q), 2)
+	testing.expect_value(t, tui.queue_pop(&q).kind, tui.Event_Kind.Timer)
+	testing.expect_value(t, tui.queue_pop(&q).id, 7)
+	testing.expect(t, tui.queue_empty(&q))
+}
+
+@(test)
+test_models :: proc(t: ^testing.T) {
+	m: tui.Bool_Model
+	w := tui.watch(&m)
+	testing.expect(t, tui.changed(&w))
+	testing.expect(t, !tui.changed(&w))
+	tui.bool_model_toggle(&m)
+	testing.expect(t, tui.changed(&w) && m.value)
+	tui.bool_model_set(&m, true) // no change
+	testing.expect(t, !tui.changed(&w))
+
+	l: tui.List_Model
+	tui.list_model_init(&l, {"a", "b"})
+	defer tui.list_model_destroy(&l)
+	tui.list_model_set_selected(&l, 5)
+	testing.expect_value(t, l.selected, 1)
+	testing.expect_value(t, tui.list_model_current(&l), "b")
+	tui.list_model_set_items(&l, {"x"})
+	testing.expect_value(t, l.selected, 0)
+	tui.list_model_add(&l, "y")
+	testing.expect_value(t, tui.list_model_len(&l), 2)
+
+	tm: tui.Text_Model
+	tui.text_model_init(&tm, "Ada")
+	defer tui.text_model_destroy(&tm)
+	v := tm.version
+	tui.text_model_set(&tm, tm.text) // aliasing, no change
+	testing.expect_value(t, tm.version, v)
+	tui.text_model_set(&tm, "Grace")
+	testing.expect(t, tm.text == "Grace" && tm.version == v + 1)
+
+	pm: tui.Progress_Model
+	tui.progress_model_init(&pm)
+	defer tui.progress_model_destroy(&pm)
+	tui.progress_model_set(&pm, 1.5)
+	testing.expect_value(t, pm.value, 1.0)
+	tui.progress_model_set_label(&pm, "done")
+	testing.expect_value(t, pm.label, "done")
+}
+
+@(test)
+test_theme_by_name :: proc(t: ^testing.T) {
+	names := []string {
+		"Turbo Vision",
+		"turbo_vision_ascii",
+		"Turbo Vision (ASCII)",
+		"mono",
+		"midnight",
+		"Gruvbox-Dark",
+		"mocha",
+		"nord",
+		"solarized",
+		"AMBER CRT",
+	}
+	for n in names {
+		_, ok := tui.theme_by_name(n)
+		testing.expectf(t, ok, "theme %q not found", n)
+	}
+	_, ok := tui.theme_by_name("nope")
+	testing.expect(t, !ok)
+	for make_theme in tui.BUILTIN_THEMES {
+		th := make_theme()
+		found, found_ok := tui.theme_by_name(th.name)
+		testing.expect(t, found_ok && found.name == th.name)
+	}
+}
