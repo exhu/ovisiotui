@@ -43,12 +43,18 @@ Model :: union {
 // Version of any model behind a `Model` reference (0 for nil).
 model_version :: proc "contextless" (m: Model) -> u32 {
 	switch v in m {
-	case ^Text_Model: return v.version
-	case ^Bool_Model: return v.version
-	case ^Choice_Model: return v.version
-	case ^List_Model: return v.version
-	case ^Progress_Model: return v.version
-	case ^Action_Model: return v.version
+	case ^Text_Model:
+		return v.version
+	case ^Bool_Model:
+		return v.version
+	case ^Choice_Model:
+		return v.version
+	case ^List_Model:
+		return v.version
+	case ^Progress_Model:
+		return v.version
+	case ^Action_Model:
+		return v.version
 	}
 	return 0
 }
@@ -56,9 +62,12 @@ model_version :: proc "contextless" (m: Model) -> u32 {
 // Release the resources of any model (not the model memory itself).
 model_destroy :: proc(m: Model) {
 	switch v in m {
-	case ^Text_Model: text_model_destroy(v)
-	case ^List_Model: list_model_destroy(v)
-	case ^Progress_Model: progress_model_destroy(v)
+	case ^Text_Model:
+		text_model_destroy(v)
+	case ^List_Model:
+		list_model_destroy(v)
+	case ^Progress_Model:
+		progress_model_destroy(v)
 	case ^Bool_Model, ^Choice_Model, ^Action_Model:
 	}
 }

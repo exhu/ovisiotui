@@ -58,10 +58,7 @@ Style :: struct {
 	attrs:  Attrs,
 }
 
-style_colors :: proc "contextless" (
-	fg, bg: Color,
-	attrs := Attrs{},
-) -> Style {
+style_colors :: proc "contextless" (fg, bg: Color, attrs := Attrs{}) -> Style {
 	return {fg, bg, attrs}
 }
 

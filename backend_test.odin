@@ -49,25 +49,40 @@ test_backend_resize :: proc(b: ^Test_Backend, w, h: int) {
 test_backend :: proc(b: ^Test_Backend) -> Backend {
 	return {
 		data = b,
-		size = proc(data: rawptr) -> Size {
-			return (^Test_Backend)(data).size
-		},
-		enter = proc(_: rawptr) {},
-		leave = proc(_: rawptr) {},
-		write = proc(data: rawptr, s: string) {
-			strings.write_string(&(^Test_Backend)(data).output, s)
-		},
+		size = test_backend_size,
+		enter = test_backend_nop,
+		leave = test_backend_nop,
+		write = test_backend_write,
 		read = test_backend_read,
-		take_resize = proc(data: rawptr) -> bool {
-			b := (^Test_Backend)(data)
-			r := b.resized
-			b.resized = false
-			return r
-		},
-		quit_requested = proc(_: rawptr) -> bool {
-			return false
-		},
+		take_resize = test_backend_take_resize,
+		quit_requested = test_backend_quit_requested,
 	}
+}
+
+@(private = "file")
+test_backend_size :: proc(data: rawptr) -> Size {
+	return (^Test_Backend)(data).size
+}
+
+@(private = "file")
+test_backend_nop :: proc(_: rawptr) {}
+
+@(private = "file")
+test_backend_write :: proc(data: rawptr, s: string) {
+	strings.write_string(&(^Test_Backend)(data).output, s)
+}
+
+@(private = "file")
+test_backend_take_resize :: proc(data: rawptr) -> bool {
+	b := (^Test_Backend)(data)
+	r := b.resized
+	b.resized = false
+	return r
+}
+
+@(private = "file")
+test_backend_quit_requested :: proc(_: rawptr) -> bool {
+	return false
 }
 
 @(private = "file")

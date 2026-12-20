@@ -24,11 +24,9 @@ on_term :: proc "c" (_: posix.Signal) {
 
 // Alternate screen, hide cursor, mouse buttons + drag, SGR mouse encoding.
 @(private = "file")
-ENTER_SEQ ::
-	"\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1002h\x1b[?1006h\x1b[2J"
+ENTER_SEQ :: "\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1002h\x1b[?1006h\x1b[2J"
 @(private = "file")
-LEAVE_SEQ ::
-	"\x1b[0m\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?25h\x1b[?1049l"
+LEAVE_SEQ :: "\x1b[0m\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?25h\x1b[?1049l"
 
 Ansi_Backend :: struct {
 	saved:  posix.termios,

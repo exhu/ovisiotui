@@ -1,0 +1,379 @@
+package ovisiotui_tests
+
+// Headless integration tests driving the UI through the Test_Backend.
+
+import tui ".."
+import "core:fmt"
+import "core:strings"
+import "core:testing"
+
+// The whole screen as text, one line per row (temp allocated).
+screen_text :: proc(app: ^tui.App) -> string {
+	b := strings.builder_make(context.temp_allocator)
+	for y in 0 ..< app.canvas.height {
+		strings.write_string(&b, tui.canvas_row_text(&app.canvas, y))
+		strings.write_byte(&b, '\n')
+	}
+	return strings.to_string(b)
+}
+
+// Pump events until the queue is idle; returns them (temp allocated).
+pump :: proc(app: ^tui.App) -> []tui.Event {
+	evs := make([dynamic]tui.Event, context.temp_allocator)
+	for ev in tui.app_poll(app, 0) {
+		if ev.kind == .Timer {
+			break
+		}
+		append(&evs, ev)
+	}
+	return evs[:]
+}
+
+saw :: proc(evs: []tui.Event, kind: tui.Event_Kind, id: int) -> bool {
+	for e in evs {
+		if e.kind == kind && e.id == id {
+			return true
+		}
+	}
+	return false
+}
+
+// A headless app over a test backend: `defer harness_destroy(&h)`.
+Harness :: struct {
+	be:  tui.Test_Backend,
+	app: tui.App,
+}
+
+harness_init :: proc(h: ^Harness, w, hgt: int, theme: Maybe(tui.Theme) = nil) {
+	tui.test_backend_init(&h.be, w, hgt)
+	tui.app_init(&h.app, tui.test_backend(&h.be), theme)
+}
+
+harness_destroy :: proc(h: ^Harness) {
+	tui.app_destroy(&h.app)
+	tui.test_backend_destroy(&h.be)
+}
+
+Form :: struct {
+	dlg:       ^tui.Dialog,
+	check:     tui.Bool_Model,
+	radio:     tui.Choice_Model,
+	name:      tui.Text_Model,
+	ok_action: tui.Action_Model,
+}
+
+form_init :: proc(f: ^Form) {
+	tui.text_model_init(&f.name, "abc")
+	grid := tui.new_grid(2)
+	input := tui.new_text_input(&f.name)
+	tui.add(grid, tui.new_label("~N~ame:", input))
+	tui.add(grid, input)
+	tui.add(grid, tui.new_label("Mode:"))
+	tui.add(grid, tui.new_radio_group({"~F~ast", "~S~low"}, &f.radio))
+	tui.add(grid, tui.new_label(""))
+	tui.add(grid, tui.new_checkbox("~V~erbose", &f.check))
+	f.dlg = tui.new_dialog("Settings", grid)
+	ok := tui.dialog_add_button(f.dlg, "~O~K", tui.ID_OK, true)
+	ok.action = &f.ok_action
+	tui.dialog_add_button(f.dlg, "~C~ancel", tui.ID_CANCEL)
+}
+
+form_destroy :: proc(f: ^Form) {
+	tui.widget_destroy(f.dlg)
+	tui.text_model_destroy(&f.name)
+}
+
+@(test)
+test_dialog_layout :: proc(t: ^testing.T) {
+	// layout & drawing, double frame, title, shadow
+	h: Harness
+	harness_init(&h, 60, 20)
+	defer harness_destroy(&h)
+	f: Form
+	form_init(&f)
+	defer form_destroy(&f)
+	tui.app_show(&h.app, f.dlg)
+	tui.app_draw(&h.app)
+	s := screen_text(&h.app)
+	for want in ([]string{"Settings", "Name:", "Verbose", "OK", "╔", "╝"}) {
+		found := strings.contains(s, want)
+		testing.expectf(t, found, "%q missing:\n%s", want, s)
+	}
+	r := f.dlg.rect
+	testing.expect(t, r.x > 0 && r.x + r.w < 60) // centred
+	testing.expect(t, tui.rect_right(r) <= 60 && tui.rect_bottom(r) <= 20)
+}
+
+@(test)
+test_ascii_theme :: proc(t: ^testing.T) {
+	// The ASCII theme draws 7-bit frames.
+	h: Harness
+	harness_init(&h, 60, 20, tui.turbo_vision_ascii())
+	defer harness_destroy(&h)
+	f: Form
+	form_init(&f)
+	defer form_destroy(&f)
+	tui.app_show(&h.app, f.dlg)
+	tui.app_draw(&h.app)
+	r := f.dlg.rect
+	c := &h.app.canvas
+	for x in r.x ..< tui.rect_right(r) {
+		testing.expect(t, tui.canvas_get(c, x, r.y).ch < 128)
+		testing.expect(
+			t,
+			tui.canvas_get(c, x, tui.rect_bottom(r) - 1).ch < 128,
+		)
+	}
+	testing.expect_value(t, tui.canvas_get(c, r.x, r.y).ch, '+')
+}
+
+@(test)
+test_keyboard :: proc(t: ^testing.T) {
+	// typing, tab, space, radio, hotkeys, default button, versions
+	h: Harness
+	harness_init(&h, 60, 20)
+	defer harness_destroy(&h)
+	app, be := &h.app, &h.be
+	f: Form
+	form_init(&f)
+	defer form_destroy(&f)
+	tui.app_show(app, f.dlg)
+	pump(app)
+	v0 := f.name.version
+	tui.test_backend_feed(be, "XY") // focus starts in the name input
+	pump(app)
+	testing.expect_value(t, f.name.text, "abcXY")
+	testing.expect(t, f.name.version > v0)
+	tui.test_backend_feed(be, "\x1b[D\x7f") // left, backspace
+	pump(app)
+	testing.expect_value(t, f.name.text, "abcY")
+	tui.test_backend_feed(be, "\t") // -> radio group
+	tui.test_backend_feed(be, "\x1b[B") // down selects "Slow"
+	pump(app)
+	testing.expect_value(t, f.radio.selected, 1)
+	tui.test_backend_feed(be, "\x1bf") // Alt+F -> "Fast"
+	pump(app)
+	testing.expect_value(t, f.radio.selected, 0)
+	tui.test_backend_feed(be, "\x1bv") // Alt+V toggles the check box
+	pump(app)
+	testing.expect(t, f.check.value)
+	tui.test_backend_feed(be, " ") // check box focused: space toggles back
+	pump(app)
+	testing.expect(t, !f.check.value)
+	tui.test_backend_feed(be, "\r") // Enter -> default button OK, closes
+	evs := pump(app)
+	testing.expect(t, f.dlg.done && f.dlg.result == tui.ID_OK)
+	testing.expect_value(t, f.ok_action.count, 1)
+	testing.expect(t, saw(evs, .Activated, tui.ID_OK))
+	testing.expect(t, saw(evs, .Dialog_Closed, tui.ID_OK))
+	testing.expect(t, app.desktop.modal == nil)
+}
+
+@(test)
+test_mouse_and_escape :: proc(t: ^testing.T) {
+	// Esc cancels, mouse click on a check box, modal swallows outside clicks
+	h: Harness
+	harness_init(&h, 60, 20)
+	defer harness_destroy(&h)
+	app, be := &h.app, &h.be
+	tui.desktop_set_root(
+		app.desktop,
+		tui.new_pane("Back", tui.new_label("bg")),
+	)
+	f: Form
+	form_init(&f)
+	defer form_destroy(&f)
+	tui.app_show(app, f.dlg)
+	tui.app_draw(app)
+	tui.test_backend_feed(be, "\x1b[<0;1;1M\x1b[<0;1;1m") // outside: ignored
+	pump(app)
+	testing.expect(t, !f.dlg.done)
+	cx, cy := -1, -1
+	for y in 0 ..< 20 {
+		row := tui.canvas_row_text(&app.canvas, y)
+		if i := strings.index(row, "[ ] Verbose"); i >= 0 {
+			cx, cy = strings.rune_count(row[:i]), y
+		}
+	}
+	testing.expect(t, cx >= 0)
+	click := fmt.tprintf(
+		"\x1b[<0;%d;%dM\x1b[<0;%d;%dm",
+		cx + 2,
+		cy + 1,
+		cx + 2,
+		cy + 1,
+	)
+	tui.test_backend_feed(be, click)
+	pump(app)
+	testing.expect(t, f.check.value)
+	tui.test_backend_feed(be, "\x1b")
+	pump(app) // a lone ESC needs a flush: poll idles
+	pump(app)
+	testing.expect(t, f.dlg.done && f.dlg.result == tui.ID_CANCEL)
+}
+
+@(test)
+test_panes_menu_status :: proc(t: ^testing.T) {
+	// tiled panes with a split, list box and text area through the desktop
+	h: Harness
+	harness_init(&h, 80, 24)
+	defer harness_destroy(&h)
+	app, be := &h.app, &h.be
+	items: tui.List_Model
+	tui.list_model_init(&items, {"alpha", "beta", "gamma"})
+	defer tui.list_model_destroy(&items)
+	text: tui.Text_Model
+	tui.text_model_init(&text, "hello\nworld")
+	defer tui.text_model_destroy(&text)
+	list := tui.new_list_box(&items)
+	ta := tui.new_text_area(&text)
+	root := tui.new_split(
+		true,
+		tui.new_pane("List", list),
+		tui.new_pane("Edit", ta),
+		0.4,
+	)
+	tui.desktop_set_root(app.desktop, root)
+	tui.app_draw(app)
+	testing.expect(t, tui.rect_right(list.rect) <= ta.rect.x) // no overlap
+	tui.desktop_set_menu(
+		app.desktop,
+		tui.new_menu_bar(
+			{{"~F~ile", {{text = "~Q~uit", id = 100, shortcut = "Ctrl+Q"}}}},
+		),
+	)
+	tui.desktop_set_status(
+		app.desktop,
+		tui.new_status_bar({{"~F1~ Help", .F1, 7}}),
+	)
+	tui.test_backend_feed(be, "\x1b[B")
+	pump(app)
+	testing.expect_value(t, items.selected, 1)
+	tui.test_backend_feed(be, "\t")
+	tui.test_backend_feed(be, "X\r!")
+	pump(app)
+	testing.expect_value(t, text.text, "X\n!hello\nworld")
+	tui.test_backend_feed(be, "\x1bOP") // F1 -> status item 7
+	testing.expect(t, saw(pump(app), .Activated, 7))
+	tui.test_backend_feed(be, "\x1bf\x1b[B") // Alt+F opens File
+	tui.test_backend_feed(be, "\r") // Enter picks Quit
+	testing.expect(t, saw(pump(app), .Activated, 100))
+	tui.app_draw(app)
+}
+
+@(test)
+test_text_area_editing :: proc(t: ^testing.T) {
+	h: Harness
+	harness_init(&h, 60, 12)
+	defer harness_destroy(&h)
+	app, be := &h.app, &h.be
+	text: tui.Text_Model
+	tui.text_model_init(&text, "  one\ntwo")
+	defer tui.text_model_destroy(&text)
+	ta := tui.new_text_area(&text)
+	tui.desktop_set_root(app.desktop, tui.new_pane("Edit", ta))
+	tui.app_focus(app, ta)
+	tui.test_backend_feed(be, "\x1b[F\r") // End, Enter keeps the indent
+	pump(app)
+	testing.expect_value(t, text.text, "  one\n  \ntwo")
+	tui.test_backend_feed(be, "\x0b") // Ctrl-K deletes the line
+	pump(app)
+	testing.expect_value(t, text.text, "  one\ntwo")
+	testing.expect(t, tui.text_area_find(ta, "TWO"))
+	testing.expect_value(t, tui.text_area_cursor_row(ta), 1)
+	tui.test_backend_feed(be, "\x18") // Ctrl-X cuts the found text
+	pump(app)
+	testing.expect_value(t, text.text, "  one\n")
+	testing.expect_value(t, app.ctx.clipboard, "two")
+	tui.test_backend_feed(be, "\x1b[1;5H\x16") // Ctrl-Home, Ctrl-V
+	pump(app)
+	testing.expect_value(t, text.text, "two  one\n")
+	tui.test_backend_feed(be, "\x01\x7f") // select all, delete
+	pump(app)
+	testing.expect_value(t, text.text, "")
+	testing.expect_value(t, tui.text_area_line_count(ta), 1)
+}
+
+@(test)
+test_menu_hides_cursor :: proc(t: ^testing.T) {
+	// An open menu hides the focused text area's cursor.
+	h: Harness
+	harness_init(&h, 60, 20)
+	defer harness_destroy(&h)
+	app, be := &h.app, &h.be
+	ta := tui.new_text_area()
+	tui.text_model_set(ta.model, "hi")
+	tui.desktop_set_root(app.desktop, tui.new_pane("Edit", ta))
+	tui.desktop_set_menu(
+		app.desktop,
+		tui.new_menu_bar({{"~F~ile", {{text = "~Q~uit", id = 100}}}}),
+	)
+	tui.app_focus(app, ta)
+	tui.app_draw(app)
+	testing.expect(t, app.ctx.cursor_visible)
+	tui.test_backend_feed(be, "\x1bf") // Alt+F opens the File menu
+	pump(app)
+	tui.app_draw(app)
+	testing.expect(t, tui.menu_bar_is_open(app.desktop.menu))
+	testing.expect(t, !app.ctx.cursor_visible)
+	tui.test_backend_feed(be, "\x1b")
+	pump(app)
+	pump(app)
+	tui.app_draw(app)
+	testing.expect(t, !tui.menu_bar_is_open(app.desktop.menu))
+	testing.expect(t, app.ctx.cursor_visible)
+}
+
+@(test)
+test_progress_and_quit :: proc(t: ^testing.T) {
+	// Progress bar bound to a model; Ctrl-C quits.
+	h: Harness
+	harness_init(&h, 60, 10)
+	defer harness_destroy(&h)
+	app, be := &h.app, &h.be
+	pm: tui.Progress_Model
+	tui.progress_model_init(&pm)
+	defer tui.progress_model_destroy(&pm)
+	tui.progress_model_set(&pm, 0.5)
+	bar := tui.new_progress_bar(&pm)
+	tui.desktop_set_root(app.desktop, tui.new_pane("P", bar))
+	tui.app_draw(app)
+	testing.expect(t, strings.contains(screen_text(app), "50%"))
+	tui.test_backend_feed(be, "\x03")
+	last: tui.Event
+	alive := true
+	for alive {
+		last, alive = tui.app_poll(app, 0)
+		if last.kind == .Timer {
+			break
+		}
+	}
+	testing.expect(t, !alive && last.kind == .Quit)
+}
+
+@(test)
+test_message_box_quit :: proc(t: ^testing.T) {
+	// Quit inside a modal loop cancels it, takes it off the desktop and
+	// leaves Quit for the outer loop.
+	h: Harness
+	harness_init(&h, 60, 20)
+	defer harness_destroy(&h)
+	app, be := &h.app, &h.be
+	tui.test_backend_feed(be, "\x03")
+	r := tui.app_message_box(app, "Hi", "Hello", {"~Y~es", "~N~o"})
+	testing.expect_value(t, r, tui.ID_CANCEL)
+	testing.expect(t, app.desktop.modal == nil)
+	_, ok := tui.app_poll(app, 0)
+	testing.expect(t, !ok)
+}
+
+@(test)
+test_resize :: proc(t: ^testing.T) {
+	h: Harness
+	harness_init(&h, 40, 10)
+	defer harness_destroy(&h)
+	tui.test_backend_resize(&h.be, 50, 12)
+	evs := pump(&h.app)
+	testing.expect(t, len(evs) == 1 && evs[0].kind == .Resize)
+	testing.expect_value(t, tui.app_screen_size(&h.app), tui.Size{50, 12})
+}

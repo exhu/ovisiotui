@@ -163,7 +163,8 @@ ctrl_key :: proc(b: u8, mods: Mods) -> Key_Event {
 	case 0:
 		return {key = .Character, ch = ' ', mods = mods + {.Ctrl}}
 	case 1 ..< 32:
-		return {key = .Character, ch = 'a' + rune(b) - 1, mods = mods + {.Ctrl}}
+		ch := 'a' + rune(b) - 1
+		return {key = .Character, ch = ch, mods = mods + {.Ctrl}}
 	}
 	return {key = .Character, ch = rune(b), mods = mods}
 }
@@ -171,16 +172,26 @@ ctrl_key :: proc(b: u8, mods: Mods) -> Key_Event {
 @(private = "file")
 ss3_key :: proc(b: u8) -> Key {
 	switch b {
-	case 'P': return .F1
-	case 'Q': return .F2
-	case 'R': return .F3
-	case 'S': return .F4
-	case 'A': return .Up
-	case 'B': return .Down
-	case 'C': return .Right
-	case 'D': return .Left
-	case 'H': return .Home
-	case 'F': return .End
+	case 'P':
+		return .F1
+	case 'Q':
+		return .F2
+	case 'R':
+		return .F3
+	case 'S':
+		return .F4
+	case 'A':
+		return .Up
+	case 'B':
+		return .Down
+	case 'C':
+		return .Right
+	case 'D':
+		return .Left
+	case 'H':
+		return .Home
+	case 'F':
+		return .End
 	}
 	return .None
 }
@@ -211,24 +222,42 @@ parse_esc :: proc(buf: []u8) -> (e: Event, n: int) {
 @(private = "file")
 tilde_key :: proc(n: int) -> Key {
 	switch n {
-	case 1, 7: return .Home
-	case 2: return .Insert
-	case 3: return .Delete
-	case 4, 8: return .End
-	case 5: return .Page_Up
-	case 6: return .Page_Down
-	case 11: return .F1
-	case 12: return .F2
-	case 13: return .F3
-	case 14: return .F4
-	case 15: return .F5
-	case 17: return .F6
-	case 18: return .F7
-	case 19: return .F8
-	case 20: return .F9
-	case 21: return .F10
-	case 23: return .F11
-	case 24: return .F12
+	case 1, 7:
+		return .Home
+	case 2:
+		return .Insert
+	case 3:
+		return .Delete
+	case 4, 8:
+		return .End
+	case 5:
+		return .Page_Up
+	case 6:
+		return .Page_Down
+	case 11:
+		return .F1
+	case 12:
+		return .F2
+	case 13:
+		return .F3
+	case 14:
+		return .F4
+	case 15:
+		return .F5
+	case 17:
+		return .F6
+	case 18:
+		return .F7
+	case 19:
+		return .F8
+	case 20:
+		return .F9
+	case 21:
+		return .F10
+	case 23:
+		return .F11
+	case 24:
+		return .F12
 	}
 	return .None
 }
@@ -277,15 +306,24 @@ parse_csi :: proc(buf: []u8) -> (e: Event, n: int) {
 	}
 	k := Key.None
 	switch fin {
-	case 'A': k = .Up
-	case 'B': k = .Down
-	case 'C': k = .Right
-	case 'D': k = .Left
-	case 'H': k = .Home
-	case 'F': k = .End
-	case 'P': k = .F1
-	case 'Q': k = .F2
-	case 'S': k = .F4
+	case 'A':
+		k = .Up
+	case 'B':
+		k = .Down
+	case 'C':
+		k = .Right
+	case 'D':
+		k = .Left
+	case 'H':
+		k = .Home
+	case 'F':
+		k = .End
+	case 'P':
+		k = .F1
+	case 'Q':
+		k = .F2
+	case 'S':
+		k = .F4
 	case 'Z':
 		k = .Backtab
 		mods += {.Shift}

@@ -4,37 +4,65 @@ package ovisiotui
 
 // Characters for drawing a rectangular frame.
 Frame_Set :: struct {
-	tl, tr, bl, br, h, v:             rune,
+	tl, tr, bl, br, h, v:              rune,
 	tee_l, tee_r, tee_t, tee_b, cross: rune,
 }
 
 // All glyphs used by widgets, so an ASCII theme can swap them.
 Glyphs :: struct {
-	single, double:                 Frame_Set,
-	shadow_fill:                    rune,
-	desktop:                        rune,
-	scroll_up, scroll_down:         rune,
-	scroll_left, scroll_right:      rune,
-	scroll_track, scroll_thumb:     rune,
-	progress_full, progress_empty:  rune,
-	check_on, check_off:            string,
-	radio_on, radio_off:            string,
-	button_shadow_right:            rune,
-	button_shadow_bottom:           rune,
-	list_marker:                    rune,
+	single, double:                Frame_Set,
+	shadow_fill:                   rune,
+	desktop:                       rune,
+	scroll_up, scroll_down:        rune,
+	scroll_left, scroll_right:     rune,
+	scroll_track, scroll_thumb:    rune,
+	progress_full, progress_empty: rune,
+	check_on, check_off:           string,
+	radio_on, radio_off:           string,
+	button_shadow_right:           rune,
+	button_shadow_bottom:          rune,
+	list_marker:                   rune,
 }
 
-UNICODE_SINGLE :: Frame_Set{
-	'┌', '┐', '└', '┘', '─', '│', '├', '┤', '┬', '┴', '┼',
+UNICODE_SINGLE :: Frame_Set {
+	'┌',
+	'┐',
+	'└',
+	'┘',
+	'─',
+	'│',
+	'├',
+	'┤',
+	'┬',
+	'┴',
+	'┼',
 }
-UNICODE_DOUBLE :: Frame_Set{
-	'╔', '╗', '╚', '╝', '═', '║', '╠', '╣', '╦', '╩', '╬',
+UNICODE_DOUBLE :: Frame_Set {
+	'╔',
+	'╗',
+	'╚',
+	'╝',
+	'═',
+	'║',
+	'╠',
+	'╣',
+	'╦',
+	'╩',
+	'╬',
 }
-ASCII_FRAME :: Frame_Set{
-	'+', '+', '+', '+', '-', '|', '+', '+', '+', '+', '+',
-}
-ASCII_DOUBLE :: Frame_Set{
-	'+', '+', '+', '+', '=', '|', '+', '+', '+', '+', '+',
+ASCII_FRAME :: Frame_Set{'+', '+', '+', '+', '-', '|', '+', '+', '+', '+', '+'}
+ASCII_DOUBLE :: Frame_Set {
+	'+',
+	'+',
+	'+',
+	'+',
+	'=',
+	'|',
+	'+',
+	'+',
+	'+',
+	'+',
+	'+',
 }
 
 UNICODE_GLYPHS :: Glyphs {

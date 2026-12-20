@@ -4,25 +4,36 @@ package ovisiotui
 
 import "core:strings"
 
+@(private = "file", rodata)
+ZERO_WIDTH := [?][2]rune{{0x300, 0x36F}, {0x200B, 0x200F}, {0xFE00, 0xFE0F}}
+
+@(private = "file", rodata)
+DOUBLE_WIDTH := [?][2]rune {
+	{0x1100, 0x115F},
+	{0x2E80, 0xA4CF},
+	{0xAC00, 0xD7A3},
+	{0xF900, 0xFAFF},
+	{0xFE30, 0xFE6F},
+	{0xFF00, 0xFF60},
+	{0xFFE0, 0xFFE6},
+	{0x1F300, 0x1F64F},
+	{0x20000, 0x3FFFD},
+}
+
 // Display width of a code point (0 combining, 2 wide, 1 otherwise).
 char_width :: proc "contextless" (c: rune) -> int {
-	switch {
-	case c < 0x300:
+	if c < 0x300 {
 		return 1
-	case c >= 0x300 && c <= 0x36F,
-	     c >= 0x200B && c <= 0x200F,
-	     c >= 0xFE00 && c <= 0xFE0F:
-		return 0
-	case c >= 0x1100 && c <= 0x115F,
-	     c >= 0x2E80 && c <= 0xA4CF,
-	     c >= 0xAC00 && c <= 0xD7A3,
-	     c >= 0xF900 && c <= 0xFAFF,
-	     c >= 0xFE30 && c <= 0xFE6F,
-	     c >= 0xFF00 && c <= 0xFF60,
-	     c >= 0xFFE0 && c <= 0xFFE6,
-	     c >= 0x1F300 && c <= 0x1F64F,
-	     c >= 0x20000 && c <= 0x3FFFD:
-		return 2
+	}
+	for r in ZERO_WIDTH {
+		if c >= r[0] && c <= r[1] {
+			return 0
+		}
+	}
+	for r in DOUBLE_WIDTH {
+		if c >= r[0] && c <= r[1] {
+			return 2
+		}
 	}
 	return 1
 }
@@ -52,11 +63,7 @@ Canvas :: struct {
 	clip_stack:    [dynamic]Rect,
 }
 
-canvas_init :: proc(
-	c: ^Canvas,
-	w, h: int,
-	allocator := context.allocator,
-) {
+canvas_init :: proc(c: ^Canvas, w, h: int, allocator := context.allocator) {
 	c.clip_stack = make([dynamic]Rect, allocator)
 	canvas_resize(c, w, h)
 }
