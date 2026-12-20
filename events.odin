@@ -11,7 +11,7 @@ Event_Kind :: enum u8 {
 	Resize, // terminal resized: `size`
 	Timer, // poll() timeout elapsed (or a posted timer)
 	Activated, // a widget (button, list item, menu item...) fired: `id`
-	Dialog_Closed, // modal dialog closed: `id` is its result code
+	Dialog_Closed, // modal dialog closed: `id` is its result, `dialog` it
 	Quit, // request to terminate (Ctrl-C or hangup)
 }
 
@@ -21,6 +21,9 @@ Event :: struct {
 	mouse:   Mouse_Event,
 	size:    Size,
 	id:      int,
+	// Set on Dialog_Closed: the dialog that closed. Compare the pointer
+	// only: its owner may already have destroyed it.
+	dialog:  ^Dialog,
 	handled: bool, // set when the library already acted on this event
 }
 
@@ -38,6 +41,13 @@ event_resize :: proc "contextless" (s: Size) -> Event {
 
 event_of :: proc "contextless" (kind: Event_Kind, id := 0) -> Event {
 	return {kind = kind, id = id}
+}
+
+event_dialog_closed :: proc "contextless" (
+	dlg: ^Dialog,
+	result: int,
+) -> Event {
+	return {kind = .Dialog_Closed, id = result, dialog = dlg}
 }
 
 // FIFO of pending events.

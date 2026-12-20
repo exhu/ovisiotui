@@ -16,7 +16,7 @@ ODIN    ?= odin
 ODINFMT ?= odinfmt
 BUILD   ?= build
 
-EXAMPLES := hello_dialog checkboxes progress file_dialog editor \
+EXAMPLES := hello_dialog checkboxes progress file_dialog editor settings \
 	theme_switcher json_app
 TOOLS    := ui_preview
 PROGRAMS := $(EXAMPLES) $(TOOLS)

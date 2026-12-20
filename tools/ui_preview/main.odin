@@ -197,7 +197,7 @@ main :: proc() {
 
 // Free everything the preview owns (the App is destroyed after this).
 preview_destroy :: proc(p: ^Preview) {
-	if p.app.desktop.modal != nil {
+	if tui.desktop_modal(p.app.desktop) != nil {
 		tui.app_close_dialog(p.app, tui.ID_CANCEL)
 	}
 	teardown(p)
@@ -510,7 +510,7 @@ show_standalone_dialog :: proc(p: ^Preview) {
 // ---------------------------------------------------------- loading --
 
 load :: proc(p: ^Preview, path: string, is_reload: bool) {
-	if p.app.desktop.modal != nil {
+	if tui.desktop_modal(p.app.desktop) != nil {
 		tui.app_close_dialog(p.app, tui.ID_CANCEL)
 	}
 	// Give the old document its widgets back before destroying it.

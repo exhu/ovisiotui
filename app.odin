@@ -114,18 +114,27 @@ app_post :: proc(app: ^App, e: Event) {
 	queue_post(&app.queue, e)
 }
 
-// Show a non-blocking modal dialog; its closing is reported as a
-// `Dialog_Closed` event and in `d.done` / `d.result`. The caller keeps
-// ownership of `d` and destroys it after it closed.
-app_show :: proc(app: ^App, d: ^Dialog) {
-	desktop_show(&app.ctx, app.desktop, d)
+// Show a non-blocking modal dialog. Dialogs form a stack: a dialog shown
+// while another one is open is placed on top of it (the one underneath is
+// hidden, not cancelled) and, when it closes, the one underneath is shown
+// again with its state and focus as before. So a dialog may open another
+// one (e.g. a file dialog from a settings dialog), but dialogs must be
+// closed in the reverse order of showing, and a dialog must be closed
+// before its owner destroys it.
+//
+// Its closing is reported as a `Dialog_Closed` event (with `dialog` set)
+// and in `d.done` / `d.result`. The caller keeps ownership of `d` and
+// destroys it after it closed. Returns false, showing nothing, if the
+// stack is full (MAX_MODALS).
+app_show :: proc(app: ^App, d: ^Dialog) -> bool {
+	return desktop_show(&app.ctx, app.desktop, d)
 }
 
-// Close the current modal dialog from application code.
+// Close the top modal dialog from application code.
 app_close_dialog :: proc(app: ^App, result: int) {
 	ctx_close_dialog(&app.ctx, result)
-	if r := desktop_take_close(&app.ctx, app.desktop); r >= 0 {
-		queue_post(&app.queue, event_of(.Dialog_Closed, r))
+	if dlg, r := desktop_take_close(&app.ctx, app.desktop); dlg != nil {
+		queue_post(&app.queue, event_dialog_closed(dlg, r))
 	}
 }
 
@@ -225,8 +234,8 @@ process :: proc(app: ^App, ev: ^Event) {
 		app.last_press_pos = pos
 	}
 	desktop_dispatch(&app.ctx, app.desktop, ev)
-	if r := desktop_take_close(&app.ctx, app.desktop); r >= 0 {
-		queue_post(&app.queue, event_of(.Dialog_Closed, r))
+	if dlg, r := desktop_take_close(&app.ctx, app.desktop); dlg != nil {
+		queue_post(&app.queue, event_dialog_closed(dlg, r))
 	}
 	// Ctrl-C that no widget used (e.g. as copy) quits.
 	if ev.kind == .Key && !ev.handled && key_is_char(ev.key, 'c', {.Ctrl}) {
@@ -238,7 +247,9 @@ process :: proc(app: ^App, ev: ^Event) {
 // pressed (ID_CANCEL on Esc or quit). On quit the `Quit` event is posted
 // again for the outer loop. The caller keeps ownership of `d`.
 app_run_modal :: proc(app: ^App, d: ^Dialog) -> int {
-	app_show(app, d)
+	if !app_show(app, d) {
+		return ID_CANCEL
+	}
 	for !d.done {
 		if _, ok := app_poll(app); !ok {
 			app_abort_modal(app, d)
@@ -251,10 +262,10 @@ app_run_modal :: proc(app: ^App, d: ^Dialog) -> int {
 // For custom modal loops: call when `app_poll` returned false (Quit) while
 // `d` is shown. Takes the dialog off the desktop (its owner is about to
 // destroy it), marks it cancelled and posts `Quit` again for the outer loop.
+// Dialogs above `d` on the stack (not expected: nested loops close them
+// first) are removed too.
 app_abort_modal :: proc(app: ^App, d: ^Dialog) {
-	if app.desktop.modal == d {
-		desktop_close(&app.ctx, app.desktop)
-	}
+	desktop_remove_modal(&app.ctx, app.desktop, d)
 	d.done = true
 	d.result = ID_CANCEL
 	queue_post(&app.queue, event_of(.Quit))

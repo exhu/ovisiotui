@@ -1,9 +1,21 @@
 package ovisiotui
 
-// Desktop: tiled root, menu bar, status bar and at most one modal dialog;
+// Desktop: tiled root, menu bar, status bar and a stack of modal dialogs;
 // focus, hotkeys and mouse routing.
 
 import "core:unicode"
+
+// How many modal dialogs may be shown at once (each one on top of the
+// other). A fixed size keeps the stack free of allocations.
+MAX_MODALS :: 8
+
+// One entry of the modal stack.
+Modal_Frame :: struct {
+	dlg:        ^Dialog, // not owned
+	// The focused widget when this dialog was shown (in the dialog below,
+	// or in the tiled root); focus goes back there when it closes.
+	prev_focus: ^Widget,
+}
 
 Desktop :: struct {
 	using widget: Widget,
@@ -11,12 +23,21 @@ Desktop :: struct {
 	root:         ^Widget,
 	menu:         ^Menu_Bar, // owned
 	status:       ^Status_Bar, // owned
-	// The current modal dialog, if any. Not owned: whoever shows a dialog
-	// destroys it after it closed.
-	modal:        ^Dialog,
+	// Modal dialogs, bottom to top. Not owned: whoever shows a dialog
+	// destroys it after it closed. Only the top one is drawn, arranged,
+	// focused and interacted with; see desktop_modal.
+	modals:       [MAX_MODALS]Modal_Frame,
+	modal_count:  int,
 	captured:     ^Widget,
-	prev_focus:   ^Widget,
 	kids_buf:     [4]^Widget,
+}
+
+// The top modal dialog, or nil if none is shown.
+desktop_modal :: proc(d: ^Desktop) -> ^Dialog {
+	if d.modal_count == 0 {
+		return nil
+	}
+	return d.modals[d.modal_count - 1].dlg
 }
 
 new_desktop :: proc(
@@ -89,7 +110,7 @@ desktop_set_status :: proc(d: ^Desktop, s: ^Status_Bar) {
 
 desktop_children :: proc(d: ^Desktop) -> []^Widget {
 	n := 0
-	for w in ([4]^Widget{d.root, d.status, d.menu, d.modal}) {
+	for w in ([4]^Widget{d.root, d.status, d.menu, desktop_modal(d)}) {
 		if w != nil {
 			d.kids_buf[n] = w
 			n += 1
@@ -112,23 +133,23 @@ desktop_arrange :: proc(ctx: ^Context, d: ^Desktop) {
 	if d.root != nil {
 		widget_arrange(ctx, d.root, {r.x, y0, r.w, max(0, y1 - y0)})
 	}
-	if d.modal != nil {
-		s := widget_measure(ctx, d.modal)
+	if m := desktop_modal(d); m != nil {
+		s := widget_measure(ctx, m)
 		w := min(s.w, max(10, r.w - 2))
 		h := min(s.h, max(4, r.h - 2))
 		x, y := r.x + (r.w - w) / 2, r.y + (r.h - h) / 2
-		widget_arrange(ctx, d.modal, {x, y, w, h})
+		widget_arrange(ctx, m, {x, y, w, h})
 	}
 	// The focused widget may have been replaced (and freed) since the last
 	// frame: only compare pointers, never dereference a stale focus.
 	ensure_focus(ctx, d)
 }
 
-// The modal dialog if one is shown, otherwise the tiled root.
+// The top modal dialog if one is shown, otherwise the tiled root.
 @(private = "file")
 desktop_scope :: proc(d: ^Desktop) -> ^Widget {
-	if d.modal != nil {
-		return d.modal
+	if m := desktop_modal(d); m != nil {
+		return m
 	}
 	return d.root
 }
@@ -166,35 +187,63 @@ ensure_focus :: proc(ctx: ^Context, d: ^Desktop) {
 	ctx.focused = ring[0]
 }
 
-// Show a modal dialog (replacing, and cancelling, any current one).
-desktop_show :: proc(ctx: ^Context, d: ^Desktop, dlg: ^Dialog) {
-	if d.modal != nil {
-		d.modal.done = true
-		d.modal.result = ID_CANCEL
-		desktop_close(ctx, d)
+// Push a modal dialog on top of the stack. The dialog underneath keeps its
+// state and focus; it is shown again when `dlg` closes. Returns false, and
+// shows nothing, if MAX_MODALS dialogs are already shown.
+desktop_show :: proc(ctx: ^Context, d: ^Desktop, dlg: ^Dialog) -> bool {
+	if d.modal_count >= MAX_MODALS {
+		return false
 	}
-	d.prev_focus = ctx.focused
-	dlg.done = false
-	dlg.result = ID_NONE
-	dlg.parent = d
-	d.modal = dlg
-	ctx.focused = nil
-	ensure_focus(ctx, d)
-}
-
-// Remove the modal dialog (without destroying it) and restore the focus.
-desktop_close :: proc(ctx: ^Context, d: ^Desktop) {
-	if d.modal != nil {
-		d.modal.parent = nil
+	d.modals[d.modal_count] = {
+		dlg        = dlg,
+		prev_focus = ctx.focused,
 	}
-	d.modal = nil
+	d.modal_count += 1
 	d.captured = nil
 	if d.menu != nil {
 		menu_bar_close(d.menu)
 	}
-	ctx.focused = d.prev_focus
-	d.prev_focus = nil
+	dlg.done = false
+	dlg.result = ID_NONE
+	dlg.parent = d
+	ctx.focused = nil
 	ensure_focus(ctx, d)
+	return true
+}
+
+// Pop the top modal dialog (without destroying it), restore the focus it
+// had when it was shown and make the dialog underneath the top again.
+desktop_close :: proc(ctx: ^Context, d: ^Desktop) {
+	if d.modal_count == 0 {
+		return
+	}
+	top := d.modals[d.modal_count - 1]
+	top.dlg.parent = nil
+	d.modals[d.modal_count - 1] = {}
+	d.modal_count -= 1
+	d.captured = nil
+	if d.menu != nil {
+		menu_bar_close(d.menu)
+	}
+	ctx.focused = top.prev_focus
+	ensure_focus(ctx, d)
+}
+
+// Take `dlg` off the stack for an abandoned modal loop. Dialogs above it
+// (if any) are closed too, cancelled. Nothing is destroyed.
+desktop_remove_modal :: proc(ctx: ^Context, d: ^Desktop, dlg: ^Dialog) {
+	for i := 0; i < d.modal_count; i += 1 {
+		if d.modals[i].dlg != dlg {
+			continue
+		}
+		for d.modal_count > i {
+			m := desktop_modal(d)
+			m.done = true
+			m.result = ID_CANCEL
+			desktop_close(ctx, d)
+		}
+		return
+	}
 }
 
 desktop_focus_first :: proc(ctx: ^Context, d: ^Desktop) {
@@ -231,6 +280,7 @@ desktop_dispatch :: proc(ctx: ^Context, d: ^Desktop, e: ^Event) {
 @(private = "file")
 dispatch_key :: proc(ctx: ^Context, d: ^Desktop, e: ^Event) {
 	k := e.key
+	modal := desktop_modal(d)
 	if d.menu != nil && menu_bar_is_open(d.menu) {
 		menu_bar_handle_key(ctx, d.menu, e)
 		e.handled = true
@@ -249,14 +299,14 @@ dispatch_key :: proc(ctx: ^Context, d: ^Desktop, e: ^Event) {
 				}
 			}
 		}
-		if d.modal == nil &&
+		if modal == nil &&
 		   d.menu != nil &&
 		   menu_bar_open_by_hotkey(d.menu, lc) {
 			e.handled = true
 			return
 		}
 	}
-	if d.modal == nil {
+	if modal == nil {
 		if k.key == .F10 && d.menu != nil && len(d.menu.menus) > 0 {
 			menu_bar_open(d.menu, 0)
 			e.handled = true
@@ -274,13 +324,13 @@ dispatch_key :: proc(ctx: ^Context, d: ^Desktop, e: ^Event) {
 		e.handled = true
 		return
 	}
-	if d.modal != nil {
-		if k.key == .Enter && d.modal.default_button != nil {
-			button_activate(ctx, d.modal.default_button)
+	if modal != nil {
+		if k.key == .Enter && modal.default_button != nil {
+			button_activate(ctx, modal.default_button)
 			e.handled = true
 			return
 		}
-		if k.key == .Escape && d.modal.esc_cancels {
+		if k.key == .Escape && modal.esc_cancels {
 			ctx_close_dialog(ctx, ID_CANCEL)
 			e.handled = true
 			return
@@ -300,6 +350,7 @@ dispatch_key :: proc(ctx: ^Context, d: ^Desktop, e: ^Event) {
 dispatch_mouse :: proc(ctx: ^Context, d: ^Desktop, e: ^Event) {
 	m := &e.mouse
 	p := Point{m.x, m.y}
+	modal := desktop_modal(d)
 	if d.captured != nil {
 		widget_handle_mouse(ctx, d.captured, m)
 		if m.kind == .Release {
@@ -310,23 +361,23 @@ dispatch_mouse :: proc(ctx: ^Context, d: ^Desktop, e: ^Event) {
 	}
 	if d.menu != nil &&
 	   (menu_bar_is_open(d.menu) ||
-			   (d.modal == nil && rect_contains(d.menu.rect, p))) {
+			   (modal == nil && rect_contains(d.menu.rect, p))) {
 		menu_bar_handle_mouse(ctx, d.menu, m)
 		e.handled = true
 		return
 	}
-	if d.modal != nil && !rect_contains(d.modal.rect, p) {
+	if modal != nil && !rect_contains(modal.rect, p) {
 		e.handled = true // swallow clicks outside the modal dialog
 		return
 	}
-	if d.modal == nil && d.status != nil && rect_contains(d.status.rect, p) {
+	if modal == nil && d.status != nil && rect_contains(d.status.rect, p) {
 		status_bar_handle_mouse(ctx, d.status, m)
 		e.handled = true
 		return
 	}
 	w: ^Widget
-	if d.modal != nil {
-		w = widget_hit(d.modal, p)
+	if modal != nil {
+		w = widget_hit(modal, p)
 	} else if d.root != nil {
 		w = widget_hit(d.root, p)
 	}
@@ -352,21 +403,28 @@ dispatch_mouse :: proc(ctx: ^Context, d: ^Desktop, e: ^Event) {
 	}
 }
 
-// Called after dispatch: close the modal if a widget asked to. Returns the
-// result, or -1 if nothing was closed.
-desktop_take_close :: proc(ctx: ^Context, d: ^Desktop) -> int {
+// Called after dispatch: close the top modal if a widget asked to. Returns
+// the dialog that closed and its result; `dlg` is nil if nothing closed.
+desktop_take_close :: proc(
+	ctx: ^Context,
+	d: ^Desktop,
+) -> (
+	dlg: ^Dialog,
+	result: int,
+) {
 	if !ctx.close_requested {
-		return -1
+		return nil, ID_NONE
 	}
 	ctx.close_requested = false
-	if d.modal == nil {
-		return -1
+	dlg = desktop_modal(d)
+	if dlg == nil {
+		return nil, ID_NONE
 	}
-	r := ctx.close_result
-	d.modal.done = true
-	d.modal.result = r
+	result = ctx.close_result
+	dlg.done = true
+	dlg.result = result
 	desktop_close(ctx, d)
-	return r
+	return dlg, result
 }
 
 desktop_draw :: proc(c: ^Canvas, ctx: ^Context, d: ^Desktop) {

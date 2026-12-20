@@ -166,7 +166,7 @@ test_keyboard :: proc(t: ^testing.T) {
 	testing.expect_value(t, f.ok_action.count, 1)
 	testing.expect(t, saw(evs, .Activated, tui.ID_OK))
 	testing.expect(t, saw(evs, .Dialog_Closed, tui.ID_OK))
-	testing.expect(t, app.desktop.modal == nil)
+	testing.expect(t, tui.desktop_modal(app.desktop) == nil)
 }
 
 @(test)
@@ -362,7 +362,7 @@ test_message_box_quit :: proc(t: ^testing.T) {
 	tui.test_backend_feed(be, "\x03")
 	r := tui.app_message_box(app, "Hi", "Hello", {"~Y~es", "~N~o"})
 	testing.expect_value(t, r, tui.ID_CANCEL)
-	testing.expect(t, app.desktop.modal == nil)
+	testing.expect(t, tui.desktop_modal(app.desktop) == nil)
 	_, ok := tui.app_poll(app, 0)
 	testing.expect(t, !ok)
 }
@@ -376,4 +376,238 @@ test_resize :: proc(t: ^testing.T) {
 	evs := pump(&h.app)
 	testing.expect(t, len(evs) == 1 && evs[0].kind == .Resize)
 	testing.expect_value(t, tui.app_screen_size(&h.app), tui.Size{50, 12})
+}
+
+// The dialog of the first Dialog_Closed event with result `id` (or nil).
+closed_dialog :: proc(evs: []tui.Event, id: int) -> ^tui.Dialog {
+	for e in evs {
+		if e.kind == .Dialog_Closed && e.id == id {
+			return e.dialog
+		}
+	}
+	return nil
+}
+
+@(test)
+test_dialog_stack_restores_state :: proc(t: ^testing.T) {
+	// B shown on top of A hides A. Closing B shows A again with its text
+	// and focus as they were.
+	h: Harness
+	harness_init(&h, 60, 20)
+	defer harness_destroy(&h)
+	app, be := &h.app, &h.be
+	name: tui.Text_Model
+	tui.text_model_init(&name, "abc")
+	defer tui.text_model_destroy(&name)
+	input := tui.new_text_input(&name)
+	a := tui.new_dialog("A", input)
+	defer tui.widget_destroy(a)
+	tui.dialog_add_button(a, "~O~K", tui.ID_OK, true)
+	b := tui.new_dialog("B", tui.new_label("bee"))
+	defer tui.widget_destroy(b)
+	tui.dialog_add_button(b, "~O~K", tui.ID_OK, true)
+
+	testing.expect(t, tui.app_show(app, a))
+	tui.app_draw(app)
+	tui.test_backend_feed(be, "X") // focus is in A's input
+	pump(app)
+	testing.expect_value(t, name.text, "abcX")
+	testing.expect(t, tui.app_show(app, b))
+	tui.app_draw(app)
+	testing.expect(t, tui.desktop_modal(app.desktop) == b)
+	tui.test_backend_feed(be, "\r") // Enter: B's default button closes B
+	evs := pump(app)
+	testing.expect(t, b.done && b.result == tui.ID_OK)
+	testing.expect(t, saw(evs, .Dialog_Closed, tui.ID_OK))
+	testing.expect(t, tui.desktop_modal(app.desktop) == a)
+	testing.expect(t, !a.done)
+	testing.expect(t, app.ctx.focused == input)
+	tui.test_backend_feed(be, "Y")
+	pump(app)
+	testing.expect_value(t, name.text, "abcXY")
+}
+
+@(test)
+test_dialog_stack_focus_returns_to_button :: proc(t: ^testing.T) {
+	// The focus of the dialog below is a button; it comes back to it.
+	h: Harness
+	harness_init(&h, 60, 20)
+	defer harness_destroy(&h)
+	app := &h.app
+	a := tui.new_dialog("A", tui.new_label("text"))
+	defer tui.widget_destroy(a)
+	tui.dialog_add_button(a, "~O~K", tui.ID_OK, true)
+	cancel_a := tui.dialog_add_button(a, "~C~ancel", tui.ID_CANCEL)
+	b := tui.new_dialog("B", tui.new_label("bee"))
+	defer tui.widget_destroy(b)
+	tui.dialog_add_button(b, "~O~K", tui.ID_OK, true)
+
+	tui.app_show(app, a)
+	tui.app_draw(app)
+	tui.app_focus(app, cancel_a)
+	tui.app_show(app, b)
+	tui.app_draw(app)
+	testing.expect(t, app.ctx.focused != cancel_a)
+	tui.app_close_dialog(app, tui.ID_CANCEL)
+	pump(app)
+	testing.expect(t, tui.desktop_modal(app.desktop) == a)
+	testing.expect(t, app.ctx.focused == cancel_a)
+}
+
+@(test)
+test_dialog_closed_names_dialog :: proc(t: ^testing.T) {
+	// Dialog_Closed carries the dialog that closed, LIFO.
+	h: Harness
+	harness_init(&h, 60, 20)
+	defer harness_destroy(&h)
+	app, be := &h.app, &h.be
+	a := tui.new_dialog("A", tui.new_label("a"))
+	defer tui.widget_destroy(a)
+	tui.dialog_add_button(a, "~O~K", tui.ID_OK, true)
+	b := tui.new_dialog("B", tui.new_label("b"))
+	defer tui.widget_destroy(b)
+	tui.dialog_add_button(b, "~O~K", tui.ID_OK, true)
+
+	tui.app_show(app, a)
+	tui.app_show(app, b)
+	tui.test_backend_feed(be, "\r")
+	evs := pump(app)
+	testing.expect(t, closed_dialog(evs, tui.ID_OK) == b)
+	tui.app_close_dialog(app, tui.ID_CANCEL)
+	evs = pump(app)
+	testing.expect(t, closed_dialog(evs, tui.ID_CANCEL) == a)
+	testing.expect(t, tui.desktop_modal(app.desktop) == nil)
+}
+
+@(test)
+test_dialog_stack_destroy_while_shown :: proc(t: ^testing.T) {
+	// The desktop forgets shown dialogs when destroyed, without freeing
+	// them: the dialogs are declared before the harness, so they outlive it.
+	a := tui.new_dialog("A", tui.new_label("a"))
+	defer tui.widget_destroy(a)
+	b := tui.new_dialog("B", tui.new_label("b"))
+	defer tui.widget_destroy(b)
+	h: Harness
+	harness_init(&h, 60, 20)
+	defer harness_destroy(&h)
+	tui.app_show(&h.app, a)
+	tui.app_show(&h.app, b)
+	tui.app_draw(&h.app)
+	testing.expect(t, tui.desktop_modal(h.app.desktop) == b)
+}
+
+@(test)
+test_dialog_stack_full :: proc(t: ^testing.T) {
+	// A full stack refuses another dialog without showing it.
+	dlgs: [tui.MAX_MODALS + 1]^tui.Dialog
+	for &d in dlgs {
+		d = tui.new_dialog("D")
+	}
+	defer {
+		for d in dlgs {
+			tui.widget_destroy(d)
+		}
+	}
+	h: Harness
+	harness_init(&h, 60, 20)
+	defer harness_destroy(&h)
+	app := &h.app
+	for d in dlgs[:tui.MAX_MODALS] {
+		testing.expect(t, tui.app_show(app, d))
+	}
+	testing.expect(t, !tui.app_show(app, dlgs[tui.MAX_MODALS]))
+	testing.expect(
+		t,
+		tui.desktop_modal(app.desktop) == dlgs[tui.MAX_MODALS - 1],
+	)
+	testing.expect(t, !dlgs[tui.MAX_MODALS].done)
+}
+
+@(test)
+test_message_box_inside_dialog :: proc(t: ^testing.T) {
+	// A message box shown over a dialog returns, and the dialog is back on
+	// top with its focus.
+	h: Harness
+	harness_init(&h, 60, 20)
+	defer harness_destroy(&h)
+	app, be := &h.app, &h.be
+	a := tui.new_dialog("A", tui.new_label("text"))
+	defer tui.widget_destroy(a)
+	ok_a := tui.dialog_add_button(a, "~O~K", tui.ID_OK, true)
+	tui.app_show(app, a)
+	tui.app_draw(app)
+	tui.test_backend_feed(be, "\r") // read by the message box: its OK
+	r := tui.app_message_box(app, "Hi", "Hello")
+	testing.expect_value(t, r, 1)
+	testing.expect(t, tui.desktop_modal(app.desktop) == a)
+	testing.expect(t, !a.done)
+	testing.expect(t, app.ctx.focused == ok_a)
+	tui.app_close_dialog(app, tui.ID_CANCEL)
+	pump(app)
+	testing.expect(t, tui.desktop_modal(app.desktop) == nil)
+}
+
+@(test)
+test_file_dialog_from_dialog_loop :: proc(t: ^testing.T) {
+	// The settings scenario: a dialog's own loop opens the file dialog on
+	// its "..." button. Esc closes the file dialog; the settings dialog is
+	// shown again with its text and focus, and its own Esc closes it.
+	h: Harness
+	harness_init(&h, 80, 24)
+	defer harness_destroy(&h)
+	app, be := &h.app, &h.be
+	name: tui.Text_Model
+	tui.text_model_init(&name, "one")
+	defer tui.text_model_destroy(&name)
+	input := tui.new_text_input(&name)
+	browse := tui.new_button("...", 200)
+	row := tui.hbox(1)
+	tui.add(row, input)
+	tui.add(row, browse)
+	dlg := tui.new_dialog("Settings", row)
+	defer tui.widget_destroy(dlg)
+	tui.dialog_add_button(dlg, "~O~K", tui.ID_OK, true)
+	testing.expect(t, tui.app_show(app, dlg))
+	tui.app_focus(app, browse)
+	// Enter on "...", then a lone Esc: it is flushed once the input is idle.
+	tui.test_backend_feed(be, "\r\x1b")
+
+	browse_opened, checked := false, false
+	for !dlg.done {
+		ev, alive := tui.app_poll(app, 0)
+		if !alive {
+			tui.app_abort_modal(app, dlg)
+			break
+		}
+		#partial switch ev.kind {
+		case .Activated:
+			if ev.id == 200 {
+				_, picked := tui.file_dialog(
+					app,
+					"Pick",
+					"",
+					false,
+					"",
+					"*",
+					context.temp_allocator,
+				)
+				testing.expect(t, !picked)
+				browse_opened = true
+			}
+		case .Dialog_Closed:
+			testing.expect(t, ev.dialog != dlg)
+		case .Timer:
+			if browse_opened && !checked {
+				checked = true
+				testing.expect(t, tui.desktop_modal(app.desktop) == dlg)
+				testing.expect(t, !dlg.done)
+				testing.expect_value(t, name.text, "one")
+				testing.expect(t, app.ctx.focused == browse)
+				tui.test_backend_feed(be, "\x1b") // Esc closes settings
+			}
+		}
+	}
+	testing.expect(t, checked)
+	testing.expect_value(t, dlg.result, tui.ID_CANCEL)
+	testing.expect(t, tui.desktop_modal(app.desktop) == nil)
 }

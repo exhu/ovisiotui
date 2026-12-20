@@ -162,7 +162,9 @@ file_dialog :: proc(
 	defer widget_destroy(d)
 	dialog_add_button(d, save ? "~S~ave" : "~O~pen", OK_ID, true, false)
 	dialog_add_button(d, "Cancel", ID_CANCEL)
-	app_show(app, d)
+	if !app_show(app, d) {
+		return "", false
+	}
 	// Focus the file list for opening, the name for saving.
 	if save {
 		app_focus(app, name_in)

@@ -107,7 +107,8 @@ pane_draw :: proc(c: ^Canvas, ctx: ^Context, p: ^Pane) {
 // ------------------------------------------------------------ dialog --
 
 // A modal dialog: content, a row of buttons, default/cancel handling and a
-// shadow. Show it with `app_run_modal` or `app_show`; the caller owns it.
+// shadow. Show it with `app_run_modal` or `app_show` (dialogs stack); the
+// caller owns it.
 Dialog :: struct {
 	using pane:     Pane,
 	default_button: ^Button,

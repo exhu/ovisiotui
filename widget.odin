@@ -215,7 +215,10 @@ widget_destroy :: proc(w: ^Widget) {
 		return
 	}
 	if d, ok := w.variant.(^Desktop); ok {
-		d.modal = nil // shown dialogs belong to whoever showed them
+		// Shown dialogs belong to whoever showed them: forget them, do not
+		// destroy them. Must run before the children are visited.
+		d.modals = {}
+		d.modal_count = 0
 	}
 	for k in widget_children(w) {
 		widget_destroy(k)
