@@ -30,6 +30,9 @@ main :: proc() {
 	tui.progress_model_init(&prog)
 	defer tui.progress_model_destroy(&prog)
 	tui.progress_model_set(&prog, 0.6)
+	off_text: tui.Text_Model
+	tui.text_model_init(&off_text, "Disabled")
+	defer tui.text_model_destroy(&off_text)
 
 	app: tui.App
 	tui.app_init(&app)
@@ -53,6 +56,22 @@ main :: proc() {
 	tui.add(br, tui.new_button("~C~ancel", 0))
 	tui.add(sample, br)
 
+	tui.add(sample, tui.new_label("Disabled:"))
+	off_row := tui.hbox(2)
+	off_check := tui.new_checkbox("Chec~k~box", &check)
+	off_check.disabled = true
+	tui.add(off_row, off_check)
+	off_btn := tui.new_button("~O~K", 0)
+	off_btn.disabled = true
+	tui.add(off_row, off_btn)
+	tui.add(sample, off_row)
+	off_inp := tui.new_text_input(&off_text)
+	off_inp.disabled = true
+	tui.add(sample, off_inp)
+	off_label := tui.new_label("Disabled label")
+	off_label.disabled = true
+	tui.add(sample, off_label)
+
 	root := tui.new_split(
 		true,
 		tui.new_pane("Themes", picker),
@@ -63,7 +82,29 @@ main :: proc() {
 	tui.desktop_set_menu(
 		app.desktop,
 		tui.new_menu_bar(
-			{{"~D~ialog", {{text = "~S~how dialog", id = SHOW_DIALOG_ID}}}},
+			{
+				{
+					"~D~ialog",
+					{
+						{text = "~S~how dialog", id = SHOW_DIALOG_ID},
+						tui.MENU_SEPARATOR,
+						{text = "Disa~b~led item", id = 201, disabled = true},
+						{
+							text = "Disabled ~c~hecked",
+							id = 202,
+							disabled = true,
+							checked = &check,
+						},
+					},
+				},
+				{
+					"~V~iew",
+					{
+						{text = "~E~nabled item", id = 203},
+						{text = "Disabled ite~m~", id = 204, disabled = true},
+					},
+				},
+			},
 		),
 	)
 	tui.desktop_set_status(
