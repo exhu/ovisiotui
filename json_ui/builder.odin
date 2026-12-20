@@ -932,6 +932,8 @@ build_widget :: proc(
 		w = build_text_input(b, obj, path) or_return
 	case "listbox":
 		w = build_list_box(b, obj, path) or_return
+	case "combobox", "combo":
+		w = build_combo_box(b, obj, path) or_return
 	case "textarea":
 		w = build_text_area(b, obj, path) or_return
 	case:
@@ -1334,6 +1336,61 @@ build_list_box :: proc(
 	lb.pref_width = width
 	lb.pref_height = height
 	return lb, nil
+}
+
+// A drop-down list: "items" and "selected" fill the List_Model ("model").
+// With "editable": true the field is a text model ("textModel", else its
+// own); "text" sets it, and it starts as the selected item if not given.
+@(private)
+build_combo_box :: proc(
+	b: ^Builder,
+	obj: json.Object,
+	path: string,
+) -> (
+	w: ^tui.Widget,
+	err: Error,
+) {
+	m, init := bound_model(b, tui.List_Model, obj, path) or_return
+	items: []string
+	if iv, ok := obj["items"]; ok {
+		items = req_string_array(iv, field_path(path, "items")) or_return
+	}
+	sel := opt_int(obj, "selected", -1, path) or_return
+	editable := opt_bool(obj, "editable", false, path) or_return
+	width := opt_int(obj, "prefWidth", 20, path) or_return
+	max_rows := opt_int(obj, "maxRows", 8, path) or_return
+	cb := tui.new_combo_box(m)
+	if init {
+		if "items" in obj {
+			tui.list_model_set_items(cb.model, items)
+		}
+		if sel >= 0 {
+			tui.list_model_set_selected(cb.model, sel)
+		}
+	}
+	cb.editable = editable
+	cb.pref_width = width
+	cb.max_rows = max_rows
+	if !editable {
+		return cb, nil
+	}
+	tm, tinit := cb.text, true
+	if tv, ok := obj["textModel"]; ok {
+		tpath := field_path(path, "textModel")
+		name := req_string(tv, tpath) or_return
+		tm, tinit = get_or_create(b, tui.Text_Model, name, tpath) or_return
+		cb.text = tm
+		cb.input.model = tm
+	}
+	if tinit {
+		if "text" in obj || "value" in obj {
+			text := opt_text(obj, "text", "value", path) or_return
+			tui.text_model_set(cb.text, text)
+		} else {
+			tui.text_model_set(cb.text, tui.list_model_current(cb.model))
+		}
+	}
+	return cb, nil
 }
 
 @(private)

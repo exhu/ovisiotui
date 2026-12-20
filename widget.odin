@@ -176,6 +176,7 @@ Widget_Variant :: union {
 	^Progress_Bar,
 	^Text_Input,
 	^List_Box,
+	^Combo_Box,
 	^Text_Area,
 	^Box,
 	^Grid,
@@ -244,6 +245,8 @@ widget_destroy :: proc(w: ^Widget) {
 		text_model_destroy(&v.own_model)
 	case ^List_Box:
 		list_model_destroy(&v.own_model)
+	case ^Combo_Box:
+		combo_box_destroy(v)
 	case ^Progress_Bar:
 		progress_model_destroy(&v.own_model)
 	case ^Box:
@@ -305,6 +308,8 @@ widget_measure :: proc(ctx: ^Context, w: ^Widget) -> Size {
 		return {v.pref_width, 1}
 	case ^List_Box:
 		return {v.pref_width, v.pref_height}
+	case ^Combo_Box:
+		return combo_box_measure(v)
 	case ^Text_Area:
 		return {40, 10}
 	case ^Box:
@@ -366,6 +371,8 @@ widget_draw :: proc(c: ^Canvas, ctx: ^Context, w: ^Widget) {
 		text_input_draw(c, ctx, v)
 	case ^List_Box:
 		list_box_draw(c, ctx, v)
+	case ^Combo_Box:
+		combo_box_draw(c, ctx, v)
 	case ^Text_Area:
 		text_area_draw(c, ctx, v)
 	case ^Pane:
@@ -394,7 +401,13 @@ draw_children :: proc(c: ^Canvas, ctx: ^Context, w: ^Widget) {
 
 widget_focusable :: proc(w: ^Widget) -> bool {
 	#partial switch _ in w.variant {
-	case ^Button, ^Checkbox, ^Radio_Group, ^Text_Input, ^List_Box, ^Text_Area:
+	case ^Button,
+	     ^Checkbox,
+	     ^Radio_Group,
+	     ^Text_Input,
+	     ^List_Box,
+	     ^Combo_Box,
+	     ^Text_Area:
 		return !w.disabled
 	}
 	return false
@@ -459,6 +472,8 @@ widget_handle :: proc(ctx: ^Context, w: ^Widget, e: ^Event) -> bool {
 		return text_input_handle(ctx, v, e)
 	case ^List_Box:
 		return list_box_handle(ctx, v, e)
+	case ^Combo_Box:
+		return combo_box_handle(ctx, v, e)
 	case ^Text_Area:
 		return text_area_handle(ctx, v, e)
 	}
@@ -483,6 +498,8 @@ widget_handle_mouse :: proc(
 		return text_input_handle_mouse(ctx, v, m)
 	case ^List_Box:
 		return list_box_handle_mouse(ctx, v, m)
+	case ^Combo_Box:
+		return combo_box_handle_mouse(ctx, v, m)
 	case ^Text_Area:
 		return text_area_handle_mouse(ctx, v, m)
 	case ^Split:

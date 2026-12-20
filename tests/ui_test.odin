@@ -672,3 +672,164 @@ test_file_dialog_from_dialog_loop :: proc(t: ^testing.T) {
 	testing.expect_value(t, dlg.result, tui.ID_CANCEL)
 	testing.expect(t, tui.desktop_modal(app.desktop) == nil)
 }
+
+// A pane holding one combo box, shown and drawn; ids are set by the caller.
+combo_pane :: proc(h: ^Harness, cb: ^tui.Combo_Box) {
+	tui.desktop_set_root(h.app.desktop, tui.new_pane("Combo", cb))
+	tui.app_draw(&h.app)
+}
+
+// SGR mouse press + release at 0-based cell (x, y).
+click_at :: proc(be: ^tui.Test_Backend, x, y: int) {
+	seq := fmt.tprintf(
+		"\x1b[<0;%d;%dM\x1b[<0;%d;%dm",
+		x + 1,
+		y + 1,
+		x + 1,
+		y + 1,
+	)
+	tui.test_backend_feed(be, seq)
+}
+
+@(test)
+test_combo_box_read_only :: proc(t: ^testing.T) {
+	// Down opens the list, Down + Enter chooses, Esc cancels
+	colors: tui.List_Model
+	tui.list_model_init(&colors, {"Red", "Green", "Blue"})
+	defer tui.list_model_destroy(&colors)
+	h: Harness
+	harness_init(&h, 60, 20)
+	defer harness_destroy(&h)
+	app, be := &h.app, &h.be
+	cb := tui.new_combo_box(&colors)
+	cb.id = 50
+	combo_pane(&h, cb)
+	s := screen_text(app)
+	testing.expect(t, strings.contains(s, "Red"), "field shows selection")
+	testing.expect(t, !cb.open)
+
+	tui.test_backend_feed(be, "\x1b[B") // Down opens
+	pump(app)
+	tui.app_draw(app)
+	testing.expect(t, cb.open)
+	s = screen_text(app)
+	testing.expect(t, strings.contains(s, "Blue"), "list shows all items")
+
+	tui.test_backend_feed(be, "\x1b") // Esc closes without a choice
+	pump(app)
+	pump(app)
+	testing.expect(t, !cb.open)
+	testing.expect_value(t, colors.selected, 0)
+
+	tui.test_backend_feed(be, "\x1b[B") // open
+	pump(app)
+	tui.test_backend_feed(be, "\x1b[B") // highlight Green
+	pump(app)
+	tui.test_backend_feed(be, "\r") // choose
+	evs := pump(app)
+	testing.expect(t, !cb.open)
+	testing.expect_value(t, colors.selected, 1)
+	testing.expect(t, saw(evs, .Activated, 50))
+}
+
+@(test)
+test_combo_box_editable :: proc(t: ^testing.T) {
+	// Typing edits the text and keeps the selection; a pick fills the text
+	items: tui.List_Model
+	tui.list_model_init(&items, {"Mono", "Serif", "Sans"})
+	defer tui.list_model_destroy(&items)
+	text: tui.Text_Model
+	tui.text_model_init(&text, "ab")
+	defer tui.text_model_destroy(&text)
+	h: Harness
+	harness_init(&h, 60, 20)
+	defer harness_destroy(&h)
+	app, be := &h.app, &h.be
+	cb := tui.new_combo_box(&items)
+	cb.id = 51
+	cb.editable = true
+	cb.text = &text
+	cb.input.model = &text
+	combo_pane(&h, cb)
+
+	tui.test_backend_feed(be, "xy")
+	pump(app)
+	testing.expect_value(t, text.text, "abxy")
+	testing.expect_value(t, items.selected, 0)
+
+	tui.test_backend_feed(be, "\x1b[B") // Down opens
+	pump(app)
+	tui.test_backend_feed(be, "\x1b[B") // Serif
+	pump(app)
+	tui.test_backend_feed(be, "\r")
+	evs := pump(app)
+	testing.expect_value(t, items.selected, 1)
+	testing.expect_value(t, text.text, "Serif")
+	testing.expect(t, saw(evs, .Activated, 51))
+}
+
+@(test)
+test_combo_box_mouse :: proc(t: ^testing.T) {
+	// Click the button to open, click an item to choose, click outside to close
+	colors: tui.List_Model
+	tui.list_model_init(&colors, {"Red", "Green", "Blue"})
+	defer tui.list_model_destroy(&colors)
+	h: Harness
+	harness_init(&h, 60, 20)
+	defer harness_destroy(&h)
+	app, be := &h.app, &h.be
+	cb := tui.new_combo_box(&colors)
+	cb.id = 52
+	combo_pane(&h, cb)
+
+	r := cb.rect
+	click_at(be, r.x + r.w - 2, r.y) // the drop-down button
+	pump(app)
+	testing.expect(t, cb.open)
+	pr := tui.combo_box_popup_rect(cb, app.desktop.rect)
+	click_at(be, pr.x + 2, pr.y + 1) // Green
+	evs := pump(app)
+	testing.expect(t, !cb.open)
+	testing.expect_value(t, colors.selected, 1)
+	testing.expect(t, saw(evs, .Activated, 52))
+
+	click_at(be, r.x + r.w - 2, r.y) // open again
+	pump(app)
+	testing.expect(t, cb.open)
+	click_at(be, 0, 19) // outside: closes, selection unchanged
+	pump(app)
+	testing.expect(t, !cb.open)
+	testing.expect_value(t, colors.selected, 1)
+}
+
+@(test)
+test_combo_box_in_dialog :: proc(t: ^testing.T) {
+	// Esc closes the list first, a second Esc cancels the dialog
+	colors: tui.List_Model
+	tui.list_model_init(&colors, {"Red", "Green"})
+	defer tui.list_model_destroy(&colors)
+	h: Harness
+	harness_init(&h, 60, 20)
+	defer harness_destroy(&h)
+	app, be := &h.app, &h.be
+	cb := tui.new_combo_box(&colors)
+	dlg := tui.new_dialog("Pick", cb)
+	defer tui.widget_destroy(dlg)
+	tui.dialog_add_button(dlg, "~O~K", tui.ID_OK, true)
+	tui.app_show(app, dlg)
+	pump(app)
+	tui.app_draw(app)
+
+	tui.test_backend_feed(be, "\x1b[B") // open
+	pump(app)
+	tui.test_backend_feed(be, "\x1b")
+	pump(app)
+	pump(app)
+	testing.expect(t, !cb.open)
+	testing.expect(t, !dlg.done)
+
+	tui.test_backend_feed(be, "\x1b")
+	pump(app)
+	pump(app)
+	testing.expect(t, dlg.done && dlg.result == tui.ID_CANCEL)
+}

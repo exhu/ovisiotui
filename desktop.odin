@@ -269,6 +269,12 @@ cycle :: proc(ctx: ^Context, d: ^Desktop, delta: int) {
 // Process an event; sets `e.handled` if consumed.
 desktop_dispatch :: proc(ctx: ^Context, d: ^Desktop, e: ^Event) {
 	ensure_focus(ctx, d)
+	// A drop-down list closes when its combo box loses focus or a menu opens.
+	if c := desktop_open_combo(d); c != nil {
+		if c != ctx.focused || (d.menu != nil && menu_bar_is_open(d.menu)) {
+			combo_box_close(c)
+		}
+	}
 	#partial switch e.kind {
 	case .Key:
 		dispatch_key(ctx, d, e)
@@ -366,6 +372,11 @@ dispatch_mouse :: proc(ctx: ^Context, d: ^Desktop, e: ^Event) {
 		e.handled = true
 		return
 	}
+	if c := desktop_open_combo(d); c != nil {
+		combo_box_popup_mouse(ctx, c, m, d.rect)
+		e.handled = true
+		return
+	}
 	if modal != nil && !rect_contains(modal.rect, p) {
 		e.handled = true // swallow clicks outside the modal dialog
 		return
@@ -440,4 +451,20 @@ desktop_draw :: proc(c: ^Canvas, ctx: ^Context, d: ^Desktop) {
 		}
 		menu_bar_draw_overlay(c, ctx, d.menu)
 	}
+	if cb := desktop_open_combo(d); cb != nil {
+		if d.menu == nil || !menu_bar_is_open(d.menu) {
+			ctx.cursor_visible = false
+			combo_box_draw_popup(c, ctx, cb, d.rect)
+		}
+	}
+}
+
+// The open combo box in the current scope (top modal or root), or nil.
+@(private = "file")
+desktop_open_combo :: proc(d: ^Desktop) -> ^Combo_Box {
+	scope := desktop_scope(d)
+	if scope == nil {
+		return nil
+	}
+	return combo_box_find_open(scope)
 }

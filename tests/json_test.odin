@@ -306,3 +306,34 @@ test_json_example_files :: proc(t: ^testing.T) {
 		testing.expect(t, strings.contains(s, "Ada Lovelace"))
 	}
 }
+
+COMBO_JSON :: `{
+  "type": "dialog",
+  "title": "Pick",
+  "content": {
+    "type": "combobox", "name": "pick", "model": "colors",
+    "items": ["Red", "Green"], "selected": 1,
+    "editable": true, "textModel": "pickText", "maxRows": 4
+  },
+  "buttons": [ { "label": "~O~K", "id": "ok" } ]
+}`
+
+@(test)
+test_json_combobox :: proc(t: ^testing.T) {
+	doc, err := ui.parse(COMBO_JSON)
+	testing.expect_value(t, err, nil)
+	defer ui.destroy(doc)
+
+	cb := ui.widget_as(doc, "pick", tui.Combo_Box)
+	testing.expect(t, cb != nil)
+	if cb == nil {
+		return
+	}
+	testing.expect(t, cb.editable)
+	testing.expect_value(t, cb.max_rows, 4)
+	testing.expect_value(t, cb.model.selected, 1)
+	testing.expect_value(t, tui.list_model_current(cb.model), "Green")
+	testing.expect_value(t, ui.text_model(doc, "pickText"), cb.text)
+	// Not given: the editable field starts as the selected item.
+	testing.expect_value(t, cb.text.text, "Green")
+}

@@ -4,8 +4,9 @@ A Turbo Vision flavoured text-UI library for [Odin](https://odin-lang.org).
 Pure Odin (POSIX termios + ANSI/xterm), no dependencies beyond `core:`.
 A port of the D library *dvisiotui*.
 
-* Dialogs with labels, text input, checkboxes, radio groups, list boxes, text
-  areas, progress bars, buttons, hot keys (`"~O~K"` markup, Alt+letter).
+* Dialogs with labels, text input, checkboxes, radio groups, list boxes,
+  combo boxes (drop-down lists, optionally editable), text areas, progress
+  bars, buttons, hot keys (`"~O~K"` markup, Alt+letter).
 * **Pull, not callbacks**: widgets are bound to *models* (`Text_Model`,
   `Bool_Model`, `Choice_Model`, `List_Model`, `Progress_Model`,
   `Action_Model`). Every change bumps `model.version`; the application polls
