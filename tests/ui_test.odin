@@ -947,3 +947,102 @@ test_app_drain_input :: proc(t: ^testing.T) {
 	ev, ok := tui.app_poll(app, 0)
 	testing.expect(t, !ok && ev.kind == .Quit)
 }
+
+@(test)
+test_menu_and_dialog_shadows_preserve_text :: proc(t: ^testing.T) {
+	items: tui.List_Model
+	rows := [10]string{}
+	for &r in rows {
+		r = "0123456789abcdefghijklmnopqrstuvwxyz"
+	}
+	tui.list_model_init(&items, rows[:])
+	defer tui.list_model_destroy(&items)
+
+	dark_themes := [?]proc() -> tui.Theme {
+		tui.midnight,
+		tui.gruvbox_dark,
+		tui.catppuccin_mocha,
+		tui.nord,
+	}
+	for make_theme in dark_themes {
+		th := make_theme()
+		h: Harness
+		harness_init(&h, 40, 14, th)
+		defer harness_destroy(&h)
+		app, be := &h.app, &h.be
+
+		pane := tui.new_pane("Bg", tui.new_list_box(&items))
+		pane.pad_x = 0
+		tui.desktop_set_root(app.desktop, pane)
+		tui.desktop_set_menu(
+			app.desktop,
+			tui.new_menu_bar(
+				{
+					{
+						"~F~ile",
+						{
+							{text = "~O~pen", id = 1},
+							{text = "~Q~uit", id = 2},
+						},
+					},
+				},
+			),
+		)
+		tui.app_draw(app)
+		before := make([]rune, len(app.canvas.cells), context.temp_allocator)
+		for cell, i in app.canvas.cells {
+			before[i] = cell.ch
+		}
+
+		// Open menu popup (pr = {1, 1, 8, 4}): shadow preserves text.
+		tui.test_backend_feed(be, "\x1bf")
+		pump(app)
+		tui.app_draw(app)
+		pr := tui.Rect{1, 1, 8, 4}
+		right_chars, bottom_chars := 0, 0
+		for y in pr.y + 1 ..< tui.rect_bottom(pr) + 1 {
+			for x in tui.rect_right(pr) ..< tui.rect_right(pr) + 2 {
+				cell := tui.canvas_get(&app.canvas, x, y)
+				orig := before[y * app.canvas.width + x]
+				testing.expect_value(t, cell.ch, orig)
+				testing.expect_value(t, cell.style, th.shadow)
+				if cell.ch != ' ' {
+					right_chars += 1
+				}
+			}
+		}
+		for x in pr.x + 2 ..< tui.rect_right(pr) + 2 {
+			y := tui.rect_bottom(pr)
+			cell := tui.canvas_get(&app.canvas, x, y)
+			orig := before[y * app.canvas.width + x]
+			testing.expect_value(t, cell.ch, orig)
+			testing.expect_value(t, cell.style, th.shadow)
+			if cell.ch != ' ' {
+				bottom_chars += 1
+			}
+		}
+		testing.expect(t, right_chars > 0 && bottom_chars > 0)
+
+		// Modal dialog shadow also preserves underlying text.
+		dlg := tui.new_dialog("Info", tui.new_label("Hello"))
+		defer tui.widget_destroy(dlg)
+		tui.dialog_add_button(dlg, "~O~K", tui.ID_OK, true)
+		tui.app_show(app, dlg)
+		tui.app_draw(app)
+		dr := dlg.rect
+		d_chars := 0
+		for y in dr.y + 1 ..< tui.rect_bottom(dr) + 1 {
+			for x in tui.rect_right(dr) ..< tui.rect_right(dr) + 2 {
+				cell := tui.canvas_get(&app.canvas, x, y)
+				orig := before[y * app.canvas.width + x]
+				testing.expect_value(t, cell.ch, orig)
+				testing.expect_value(t, cell.style, th.shadow)
+				if cell.ch != ' ' {
+					d_chars += 1
+				}
+			}
+		}
+		testing.expect(t, d_chars > 0)
+		tui.app_close_dialog(app, tui.ID_OK)
+	}
+}

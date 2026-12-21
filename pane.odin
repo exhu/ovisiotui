@@ -183,9 +183,7 @@ dialog_set_default :: proc(d: ^Dialog, b: ^Button) {
 dialog_draw :: proc(c: ^Canvas, ctx: ^Context, d: ^Dialog) {
 	t := &ctx.theme
 	if t.shadows {
-		r := d.rect
-		canvas_restyle(c, {rect_right(r), r.y + 1, 2, r.h}, t.shadow)
-		canvas_restyle(c, {r.x + 2, rect_bottom(r), r.w, 1}, t.shadow)
+		canvas_shadow(c, d.rect, t.shadow)
 	}
 	pane_draw(c, ctx, d)
 }

@@ -371,3 +371,59 @@ test_text_model_wipe_and_list_keep_scroll :: proc(t: ^testing.T) {
 	tui.list_model_set_items(&lm, {"a", "b"})
 	testing.expect_value(t, lm.top, 0)
 }
+
+@(test)
+test_shadow_styles_and_canvas_shadow :: proc(t: ^testing.T) {
+	for make_theme in tui.BUILTIN_THEMES {
+		th := make_theme()
+		if !th.shadows {
+			continue
+		}
+		testing.expectf(
+			t,
+			th.shadow.fg != th.shadow.bg,
+			"%s: shadow fg and bg must differ",
+			th.name,
+		)
+		if th.shadow.fg.kind == .Rgb && th.shadow.bg.kind == .Rgb {
+			fg256 := tui.rgb_to_256(th.shadow.fg)
+			bg256 := tui.rgb_to_256(th.shadow.bg)
+			testing.expectf(
+				t,
+				fg256 != bg256,
+				"%s: 256-colour shadow fg (%d) and bg (%d) must differ",
+				th.name,
+				fg256,
+				bg256,
+			)
+		}
+	}
+
+	c: tui.Canvas
+	tui.canvas_init(&c, 12, 6)
+	defer tui.canvas_destroy(&c)
+	base := tui.st(.White, .Blue)
+	sh := tui.st(.Dark_Gray, .Black)
+	for y in 0 ..< c.height {
+		tui.canvas_text(&c, 0, y, "abcdefghijkl", base)
+	}
+	r := tui.Rect{2, 1, 5, 3}
+	tui.canvas_shadow(&c, r, sh)
+	for y in 0 ..< c.height {
+		for x in 0 ..< c.width {
+			in_right :=
+				x >= tui.rect_right(r) &&
+				x < tui.rect_right(r) + 2 &&
+				y >= r.y + 1 &&
+				y < tui.rect_bottom(r) + 1
+			in_bottom :=
+				x >= r.x + 2 &&
+				x < tui.rect_right(r) + 2 &&
+				y == tui.rect_bottom(r)
+			cell := tui.canvas_get(&c, x, y)
+			testing.expect_value(t, cell.ch, rune('a' + x))
+			want := in_right || in_bottom ? sh : base
+			testing.expect_value(t, cell.style, want)
+		}
+	}
+}

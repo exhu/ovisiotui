@@ -247,8 +247,7 @@ menu_bar_draw_overlay :: proc(c: ^Canvas, ctx: ^Context, mb: ^Menu_Bar) {
 	pr := popup_rect(mb, mb.open_idx)
 	fs := t.glyphs.single
 	if t.shadows {
-		canvas_restyle(c, {rect_right(pr), pr.y + 1, 2, pr.h}, t.shadow)
-		canvas_restyle(c, {pr.x + 2, rect_bottom(pr), pr.w, 1}, t.shadow)
+		canvas_shadow(c, pr, t.shadow)
 	}
 	canvas_fill(c, pr, ' ', t.menu)
 	draw_frame(c, pr, fs, t.menu)

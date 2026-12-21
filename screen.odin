@@ -143,6 +143,15 @@ canvas_restyle :: proc(c: ^Canvas, r: Rect, s: Style) {
 	}
 }
 
+// Cast a Turbo Vision drop shadow (2 columns right, 1 row below `r`),
+// re-styling existing cells while keeping their characters.
+canvas_shadow :: proc(c: ^Canvas, r: Rect, s: Style) {
+	canvas_restyle(c, {rect_right(r), r.y + 1, 2, r.h}, s)
+	if r.w > 2 {
+		canvas_restyle(c, {r.x + 2, rect_bottom(r), r.w - 2, 1}, s)
+	}
+}
+
 // Plain text of one row (for tests). Allocated with `allocator`.
 canvas_row_text :: proc(
 	c: ^Canvas,
