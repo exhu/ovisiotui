@@ -196,6 +196,93 @@ test_models :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_versioned_model :: proc(t: ^testing.T) {
+	vm: tui.Versioned_Model
+	tui.versioned_model_init(&vm)
+	testing.expect_value(t, vm.version, tui.Model_Version(1))
+	testing.expect(t, !vm.edit_started)
+
+	tui.versioned_model_edit(&vm)
+	testing.expect(t, vm.edit_started)
+	tui.versioned_model_commit(&vm)
+	testing.expect_value(t, vm.version, tui.Model_Version(2))
+	testing.expect(t, !vm.edit_started)
+
+	tui.versioned_model_edit(&vm)
+	tui.versioned_model_commit_no_change(&vm)
+	testing.expect_value(t, vm.version, tui.Model_Version(2))
+	testing.expect(t, !vm.edit_started)
+
+	tm: tui.Text_Model
+	tui.text_model_init(&tm, "hi")
+	defer tui.text_model_destroy(&tm)
+	testing.expect_value(t, tm.version, tui.Model_Version(1))
+	tui.text_model_set(&tm, "hi")
+	testing.expect_value(t, tm.version, tui.Model_Version(1))
+	testing.expect(t, !tm.edit_started)
+	tui.text_model_set(&tm, "bye")
+	testing.expect_value(t, tm.version, tui.Model_Version(2))
+
+	bm: tui.Bool_Model
+	tui.bool_model_init(&bm, true)
+	testing.expect_value(t, bm.version, tui.Model_Version(1))
+	tui.bool_model_set(&bm, true)
+	testing.expect_value(t, bm.version, tui.Model_Version(1))
+	tui.bool_model_set(&bm, false)
+	testing.expect_value(t, bm.version, tui.Model_Version(2))
+
+	cm: tui.Choice_Model
+	tui.choice_model_init(&cm, 2)
+	testing.expect_value(t, cm.version, tui.Model_Version(1))
+	tui.choice_model_set(&cm, 2)
+	testing.expect_value(t, cm.version, tui.Model_Version(1))
+	tui.choice_model_set(&cm, 0)
+	testing.expect_value(t, cm.version, tui.Model_Version(2))
+
+	lm: tui.List_Model
+	tui.list_model_init(&lm, {"a", "b"})
+	defer tui.list_model_destroy(&lm)
+	testing.expect_value(t, lm.version, tui.Model_Version(1))
+	tui.list_model_set_selected(&lm, 0)
+	testing.expect_value(t, lm.version, tui.Model_Version(1))
+	tui.list_model_set_top(&lm, 0)
+	testing.expect_value(t, lm.version, tui.Model_Version(1))
+	tui.list_model_set_top(&lm, 1)
+	testing.expect_value(t, lm.version, tui.Model_Version(2))
+	tui.list_model_clear(&lm)
+	testing.expect_value(t, lm.version, tui.Model_Version(3))
+
+	pm: tui.Progress_Model
+	tui.progress_model_init(&pm)
+	defer tui.progress_model_destroy(&pm)
+	testing.expect_value(t, pm.version, tui.Model_Version(1))
+	tui.progress_model_set(&pm, 0)
+	testing.expect_value(t, pm.version, tui.Model_Version(1))
+	tui.progress_model_set_label(&pm, "")
+	testing.expect_value(t, pm.version, tui.Model_Version(1))
+	tui.progress_model_set(&pm, 0.5)
+	testing.expect_value(t, pm.version, tui.Model_Version(2))
+
+	am: tui.Action_Model
+	tui.action_model_init(&am)
+	testing.expect_value(t, am.version, tui.Model_Version(1))
+	w := tui.watch(&am)
+	testing.expect(t, tui.changed(&w))
+	tui.action_model_trigger(&am)
+	testing.expect_value(t, am.count, 1)
+	testing.expect_value(t, am.version, tui.Model_Version(2))
+	testing.expect(t, tui.changed(&w))
+
+	testing.expect_value(t, tui.model_version(nil), tui.Model_Version(0))
+	testing.expect_value(t, tui.model_version(&tm), tm.version)
+	testing.expect_value(t, tui.model_version(&bm), bm.version)
+	testing.expect_value(t, tui.model_version(&cm), cm.version)
+	testing.expect_value(t, tui.model_version(&lm), lm.version)
+	testing.expect_value(t, tui.model_version(&pm), pm.version)
+	testing.expect_value(t, tui.model_version(&am), am.version)
+}
+
+@(test)
 test_theme_by_name :: proc(t: ^testing.T) {
 	names := []string {
 		"Turbo Vision",

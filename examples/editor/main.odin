@@ -29,7 +29,7 @@ Editor :: struct {
 	pane:          ^tui.Pane,
 	path:          string, // owned
 	last_find:     string, // owned
-	saved_version: u32,
+	saved_version: tui.Model_Version,
 }
 
 main :: proc() {

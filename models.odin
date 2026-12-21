@@ -9,15 +9,47 @@ package ovisiotui
 
 import "base:runtime"
 
-// Detects changes of a model since the last query: `changed(&w)`.
-Watch :: struct {
-	version: ^u32,
-	seen:    u32,
+Model_Version :: distinct u32
+
+// Use versioned_model_edit, then update fields, then versioned_model_commit or
+// versioned_model_commit_no_change to mark transactions
+
+Versioned_Model :: struct {
+	version:      Model_Version,
+	edit_started: bool,
 }
 
-// Watch any model (anything with a `version: u32` field).
-watch :: proc "contextless" (m: ^$T) -> Watch {
-	return {version = &m.version, seen = max(u32)}
+versioned_model_init :: proc(vm: ^Versioned_Model) {
+	vm.version = 1
+	vm.edit_started = false
+}
+
+versioned_model_edit :: proc(vm: ^Versioned_Model) {
+	assert(!vm.edit_started, "contains previously undeclared changes")
+	vm.edit_started = true
+}
+
+versioned_model_commit :: proc(vm: ^Versioned_Model) {
+	assert(vm.edit_started, "changes not previously declared")
+	vm.version += 1
+	vm.edit_started = false
+}
+
+versioned_model_commit_no_change :: proc(vm: ^Versioned_Model) {
+	assert(vm.edit_started, "changes not previously declared")
+	vm.edit_started = false
+}
+
+
+// Detects changes of a model since the last query: `changed(&w)`.
+Watch :: struct {
+	version: ^Model_Version,
+	seen:    Model_Version,
+}
+
+// Watch any model (`Versioned_Model` or a struct embedding it with `using`).
+watch :: proc "contextless" (m: ^Versioned_Model) -> Watch {
+	return {version = &m.version, seen = max(Model_Version)}
 }
 
 // True (once) if the model changed since the previous call; also true on the
@@ -41,7 +73,7 @@ Model :: union {
 }
 
 // Version of any model behind a `Model` reference (0 for nil).
-model_version :: proc "contextless" (m: Model) -> u32 {
+model_version :: proc "contextless" (m: Model) -> Model_Version {
 	switch v in m {
 	case ^Text_Model:
 		return v.version
@@ -75,9 +107,9 @@ model_destroy :: proc(m: Model) {
 // ---------------------------------------------------------------- text --
 
 Text_Model :: struct {
-	version:   u32,
-	text:      string, // read-only: use text_model_set
-	allocator: runtime.Allocator,
+	using base: Versioned_Model,
+	text:       string, // read-only: use text_model_set
+	allocator:  runtime.Allocator,
 }
 
 text_model_init :: proc(
@@ -86,6 +118,7 @@ text_model_init :: proc(
 	allocator := context.allocator,
 	loc := #caller_location,
 ) {
+	versioned_model_init(m)
 	m.allocator = allocator
 	m.text = clone(text, allocator, loc)
 }
@@ -96,55 +129,66 @@ text_model_destroy :: proc(m: ^Text_Model) {
 }
 
 text_model_set :: proc(m: ^Text_Model, text: string, loc := #caller_location) {
+	versioned_model_edit(m)
 	if text == m.text {
+		versioned_model_commit_no_change(m)
 		return
 	}
 	// `text` may alias the current value: copy before freeing.
 	s := clone(text, m.allocator, loc)
 	delete(m.text, m.allocator)
 	m.text = s
-	m.version += 1
+	versioned_model_commit(m)
 }
 
 // ---------------------------------------------------------------- bool --
 
 Bool_Model :: struct {
-	version: u32,
-	value:   bool, // read-only: use bool_model_set / bool_model_toggle
+	using base: Versioned_Model,
+	value:      bool, // read-only: use bool_model_set / bool_model_toggle
 }
 
-bool_model_init :: proc "contextless" (m: ^Bool_Model, value := false) {
+bool_model_init :: proc(m: ^Bool_Model, value := false) {
+	versioned_model_init(m)
 	m.value = value
 }
 
-bool_model_set :: proc "contextless" (m: ^Bool_Model, value: bool) {
+bool_model_set :: proc(m: ^Bool_Model, value: bool) {
+	versioned_model_edit(m)
 	if value != m.value {
 		m.value = value
-		m.version += 1
+		versioned_model_commit(m)
+	} else {
+		versioned_model_commit_no_change(m)
 	}
 }
 
-bool_model_toggle :: proc "contextless" (m: ^Bool_Model) {
+bool_model_toggle :: proc(m: ^Bool_Model) {
+	versioned_model_edit(m)
 	m.value = !m.value
-	m.version += 1
+	versioned_model_commit(m)
 }
 
 // -------------------------------------------------------------- choice --
 
 // Selected index among alternatives (radio groups).
 Choice_Model :: struct {
-	version:  u32,
-	selected: int, // read-only: use choice_model_set
+	using base: Versioned_Model,
+	selected:   int, // read-only: use choice_model_set
 }
 
-choice_model_init :: proc "contextless" (m: ^Choice_Model, selected := 0) {
+choice_model_init :: proc(m: ^Choice_Model, selected := 0) {
+	versioned_model_init(m)
 	m.selected = selected
 }
 
-choice_model_set :: proc "contextless" (m: ^Choice_Model, selected: int) {
+choice_model_set :: proc(m: ^Choice_Model, selected: int) {
+	versioned_model_edit(m)
 	if selected != m.selected {
 		m.selected = selected
-		m.version += 1
+		versioned_model_commit(m)
+	} else {
+		versioned_model_commit_no_change(m)
 	}
 }
 
@@ -152,10 +196,10 @@ choice_model_set :: proc "contextless" (m: ^Choice_Model, selected: int) {
 
 // A list of strings with selection and scroll position (list boxes).
 List_Model :: struct {
-	version:  u32,
-	items:    [dynamic]string, // read-only: use the list_model_* procs
-	selected: int,
-	top:      int,
+	using base: Versioned_Model,
+	items:      [dynamic]string, // read-only: use the list_model_* procs
+	selected:   int,
+	top:        int,
 }
 
 list_model_init :: proc(
@@ -164,6 +208,7 @@ list_model_init :: proc(
 	allocator := context.allocator,
 	loc := #caller_location,
 ) {
+	versioned_model_init(m)
 	m.items = make([dynamic]string, 0, len(items), allocator, loc)
 	for it in items {
 		append(&m.items, clone(it, allocator, loc))
@@ -194,27 +239,34 @@ list_model_set_items :: proc(
 	items: []string,
 	loc := #caller_location,
 ) {
+	versioned_model_edit(m)
 	list_model_free_items(m)
 	for it in items {
 		append(&m.items, clone(it, m.items.allocator, loc))
 	}
 	m.selected = max(0, min(m.selected, len(m.items) - 1))
 	m.top = 0
-	m.version += 1
+	versioned_model_commit(m)
 }
 
-list_model_set_selected :: proc "contextless" (m: ^List_Model, sel: int) {
+list_model_set_selected :: proc(m: ^List_Model, sel: int) {
+	versioned_model_edit(m)
 	s := max(0, min(sel, len(m.items) - 1))
 	if s != m.selected {
 		m.selected = s
-		m.version += 1
+		versioned_model_commit(m)
+	} else {
+		versioned_model_commit_no_change(m)
 	}
 }
 
-list_model_set_top :: proc "contextless" (m: ^List_Model, t: int) {
+list_model_set_top :: proc(m: ^List_Model, t: int) {
+	versioned_model_edit(m)
 	if t != m.top {
 		m.top = t
-		m.version += 1
+		versioned_model_commit(m)
+	} else {
+		versioned_model_commit_no_change(m)
 	}
 }
 
@@ -224,31 +276,34 @@ list_model_current :: proc "contextless" (m: ^List_Model) -> string {
 }
 
 list_model_add :: proc(m: ^List_Model, s: string, loc := #caller_location) {
+	versioned_model_edit(m)
 	append(&m.items, clone(s, m.items.allocator, loc))
-	m.version += 1
+	versioned_model_commit(m)
 }
 
 list_model_clear :: proc(m: ^List_Model) {
+	versioned_model_edit(m)
 	list_model_free_items(m)
 	m.selected = 0
 	m.top = 0
-	m.version += 1
+	versioned_model_commit(m)
 }
 
 // ------------------------------------------------------------ progress --
 
 // Progress 0..1 with an optional label.
 Progress_Model :: struct {
-	version:   u32,
-	value:     f64, // read-only: use progress_model_set
-	label:     string, // read-only: use progress_model_set_label
-	allocator: runtime.Allocator,
+	using base: Versioned_Model,
+	value:      f64, // read-only: use progress_model_set
+	label:      string, // read-only: use progress_model_set_label
+	allocator:  runtime.Allocator,
 }
 
 progress_model_init :: proc(
 	m: ^Progress_Model,
 	allocator := context.allocator,
 ) {
+	versioned_model_init(m)
 	m.allocator = allocator
 }
 
@@ -257,11 +312,14 @@ progress_model_destroy :: proc(m: ^Progress_Model) {
 	m.label = ""
 }
 
-progress_model_set :: proc "contextless" (m: ^Progress_Model, value: f64) {
+progress_model_set :: proc(m: ^Progress_Model, value: f64) {
+	versioned_model_edit(m)
 	x := clamp(value, 0, 1)
 	if x != m.value {
 		m.value = x
-		m.version += 1
+		versioned_model_commit(m)
+	} else {
+		versioned_model_commit_no_change(m)
 	}
 }
 
@@ -270,13 +328,15 @@ progress_model_set_label :: proc(
 	label: string,
 	loc := #caller_location,
 ) {
+	versioned_model_edit(m)
 	if label == m.label {
+		versioned_model_commit_no_change(m)
 		return
 	}
 	s := clone(label, m.allocator, loc)
 	delete(m.label, m.allocator)
 	m.label = s
-	m.version += 1
+	versioned_model_commit(m)
 }
 
 // -------------------------------------------------------------- action --
@@ -284,13 +344,19 @@ progress_model_set_label :: proc(
 // Counts activations of a button; pull `count` to see how often it was
 // pressed.
 Action_Model :: struct {
-	version: u32,
-	count:   int,
+	using base: Versioned_Model,
+	count:      int,
 }
 
-action_model_trigger :: proc "contextless" (m: ^Action_Model) {
+action_model_init :: proc(m: ^Action_Model, count := 0) {
+	versioned_model_init(m)
+	m.count = count
+}
+
+action_model_trigger :: proc(m: ^Action_Model) {
+	versioned_model_edit(m)
 	m.count += 1
-	m.version += 1
+	versioned_model_commit(m)
 }
 
 // ------------------------------------------------------------- helpers --

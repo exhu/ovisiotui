@@ -17,7 +17,7 @@ Text_Area :: struct {
 	own_model:    Text_Model,
 	read_only:    bool,
 	lines:        [dynamic]Line, // never empty while in use
-	seen:         u32,
+	seen:         Model_Version,
 	row, col:     int, // cursor
 	arow, acol:   int, // selection anchor
 	top, left:    int, // scroll position
@@ -34,7 +34,7 @@ new_text_area :: proc(
 	text_model_init(&ta.own_model, "", allocator, loc)
 	ta.model = m != nil ? m : &ta.own_model
 	ta.lines = make([dynamic]Line, allocator, loc)
-	ta.seen = max(u32)
+	ta.seen = max(Model_Version)
 	ta.weight_x, ta.weight_y = 1, 1
 	return ta
 }

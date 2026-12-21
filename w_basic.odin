@@ -254,6 +254,7 @@ new_checkbox :: proc(
 ) -> ^Checkbox {
 	cb := new_widget(Checkbox, allocator, loc)
 	cb.label = clone(text, allocator, loc)
+	bool_model_init(&cb.own_model)
 	cb.model = m != nil ? m : &cb.own_model
 	cb.stretch = false
 	return cb
@@ -321,6 +322,7 @@ new_radio_group :: proc(
 	for l, i in labels {
 		rg.items[i] = clone(l, allocator, loc)
 	}
+	choice_model_init(&rg.own_model)
 	rg.model = m != nil ? m : &rg.own_model
 	rg.stretch = false
 	return rg

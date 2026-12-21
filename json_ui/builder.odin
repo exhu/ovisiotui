@@ -191,10 +191,16 @@ get_or_create :: proc(
 	m = new(T, b.doc.allocator)
 	when T == tui.Text_Model {
 		tui.text_model_init(m, "", b.doc.allocator)
+	} else when T == tui.Bool_Model {
+		tui.bool_model_init(m)
+	} else when T == tui.Choice_Model {
+		tui.choice_model_init(m)
 	} else when T == tui.List_Model {
 		tui.list_model_init(m, nil, b.doc.allocator)
 	} else when T == tui.Progress_Model {
 		tui.progress_model_init(m, b.doc.allocator)
+	} else when T == tui.Action_Model {
+		tui.action_model_init(m)
 	}
 	b.doc.models[arena_clone(b, name)] = {m, true}
 	return m, true, nil

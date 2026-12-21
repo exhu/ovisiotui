@@ -53,7 +53,7 @@ Preview :: struct {
 	has_mtime:      bool,
 	last_event:     string, // points into event_log
 	event_log:      [dynamic]string, // owned strings
-	seen_versions:  map[string]u32, // owned keys
+	seen_versions:  map[string]tui.Model_Version, // owned keys
 	reload_count:   int,
 	status_info:    tui.Text_Model,
 	inspector_text: tui.Text_Model,
@@ -235,7 +235,7 @@ push_event :: proc(p: ^Preview, line: string) {
 	p.last_event = p.event_log[len(p.event_log) - 1]
 }
 
-set_seen :: proc(p: ^Preview, name: string, version: u32) {
+set_seen :: proc(p: ^Preview, name: string, version: tui.Model_Version) {
 	if _, ok := p.seen_versions[name]; ok {
 		p.seen_versions[name] = version
 	} else {

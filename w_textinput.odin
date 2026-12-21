@@ -13,7 +13,7 @@ Text_Input :: struct {
 	pref_width:   int,
 	max_length:   int, // in characters, 0 = unlimited
 	buf:          [dynamic]rune,
-	seen:         u32,
+	seen:         Model_Version,
 	cur, anchor:  int, // cursor and selection anchor (rune indices)
 	scroll:       int,
 }
@@ -27,7 +27,7 @@ new_text_input :: proc(
 	text_model_init(&ti.own_model, "", allocator, loc)
 	ti.model = m != nil ? m : &ti.own_model
 	ti.buf = make([dynamic]rune, allocator, loc)
-	ti.seen = max(u32)
+	ti.seen = max(Model_Version)
 	ti.pref_width = 20
 	ti.weight_x = 1
 	return ti
@@ -44,7 +44,7 @@ sync :: proc(ti: ^Text_Input) {
 		append(&ti.buf, r)
 	}
 	ti.cur = min(ti.cur, len(ti.buf))
-	if ti.seen == max(u32) {
+	if ti.seen == max(Model_Version) {
 		ti.cur = len(ti.buf)
 	}
 	ti.anchor = ti.cur
