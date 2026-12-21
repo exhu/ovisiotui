@@ -2,6 +2,7 @@ package ovisiotui
 
 // Single-line text input bound to a Text_Model.
 
+import "core:mem"
 import "core:unicode"
 import "core:unicode/utf8"
 
@@ -54,7 +55,19 @@ sync :: proc(ti: ^Text_Input) {
 @(private = "file")
 commit :: proc(ti: ^Text_Input) {
 	s := utf8.runes_to_string(ti.buf[:], context.temp_allocator)
-	text_model_set(ti.model, s)
+	if ti.password {
+		if s != ti.model.text {
+			text_model_wipe(ti.model)
+			if len(s) > 0 {
+				text_model_set(ti.model, s)
+			}
+		}
+		if len(s) > 0 {
+			mem.zero_explicit(raw_data(s), len(s))
+		}
+	} else {
+		text_model_set(ti.model, s)
+	}
 	ti.seen = ti.model.version
 }
 
@@ -193,12 +206,15 @@ text_input_handle :: proc(ctx: ^Context, ti: ^Text_Input, e: ^Event) -> bool {
 				text_input_select_all(ti)
 				return true
 			case 'c':
-				if !has_sel(ti) {
+				if ti.password || !has_sel(ti) {
 					return false
 				}
 				ctx_set_clipboard(ctx, selected_string(ti))
 				return true
 			case 'x':
+				if ti.password {
+					return true
+				}
 				if !has_sel(ti) {
 					return false
 				}

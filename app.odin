@@ -114,6 +114,53 @@ app_post :: proc(app: ^App, e: Event) {
 	queue_post(&app.queue, e)
 }
 
+// True if quit has been requested by the app or the backend (SIGTERM/SIGHUP).
+app_quit_requested :: proc(app: ^App) -> bool {
+	return app.quitting || backend_quit_requested(app.backend)
+}
+
+// Drain pending input while running blocking work (e.g. a subprocess).
+// Handles terminal resizes, discards stale key/mouse events, and returns
+// true (posting .Quit) if Ctrl-C (0x03) or a termination signal arrived.
+app_drain_input :: proc(app: ^App) -> bool {
+	quit := app_quit_requested(app)
+	if backend_take_resize(app.backend) {
+		s := backend_size(app.backend)
+		canvas_resize(&app.canvas, s.w, s.h)
+		flusher_invalidate(&app.flusher)
+		queue_post(&app.queue, event_resize(s))
+	}
+	for {
+		data := backend_read(app.backend, 0)
+		if len(data) == 0 {
+			break
+		}
+		for b in data {
+			if b == 3 {
+				quit = true
+			}
+		}
+	}
+	clear(&app.parser.buf)
+	n := queue_len(&app.queue)
+	has_quit := false
+	for _ in 0 ..< n {
+		e := queue_pop(&app.queue)
+		#partial switch e.kind {
+		case .Quit:
+			has_quit = true
+			quit = true
+			queue_post(&app.queue, e)
+		case .Resize:
+			queue_post(&app.queue, e)
+		}
+	}
+	if quit && !has_quit {
+		queue_post(&app.queue, event_of(.Quit))
+	}
+	return quit
+}
+
 // Show a non-blocking modal dialog. Dialogs form a stack: a dialog shown
 // while another one is open is placed on top of it (the one underneath is
 // hidden, not cancelled) and, when it closes, the one underneath is shown
@@ -280,7 +327,9 @@ app_message_box :: proc(
 	buttons: []string = {"~O~K"},
 	ids: []int = nil,
 ) -> int {
-	d := new_dialog(title, new_label(text, nil, app.allocator), app.allocator)
+	lbl := new_label(text, nil, app.allocator)
+	lbl.plain = true
+	d := new_dialog(title, lbl, app.allocator)
 	defer widget_destroy(d)
 	for b, i in buttons {
 		dialog_add_button(d, b, i < len(ids) ? ids[i] : i + 1)

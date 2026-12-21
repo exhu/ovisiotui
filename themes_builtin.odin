@@ -46,6 +46,7 @@ turbo_vision :: proc() -> Theme {
 	t.menu_disabled = st(pal(.Dark_Gray), pal(.Light_Gray)) // 0x78
 	t.status = st(pal(.Black), pal(.Light_Gray)) // 0x70
 	t.status_hotkey = st(pal(.Red), pal(.Light_Gray)) // 0x74
+	t.error = st(pal(.White), pal(.Red), {.Bold})
 	return t
 }
 
@@ -101,6 +102,7 @@ monochrome :: proc() -> Theme {
 	t.menu_disabled = Style{COLOR_DEFAULT, COLOR_DEFAULT, {.Reverse, .Dim}}
 	t.status = r
 	t.status_hotkey = Style{COLOR_DEFAULT, COLOR_DEFAULT, {.Reverse, .Bold}}
+	t.error = Style{COLOR_DEFAULT, COLOR_DEFAULT, {.Reverse, .Bold}}
 	return t
 }
 
@@ -147,6 +149,7 @@ midnight :: proc() -> Theme {
 	t.menu_disabled = st(rgb(110, 114, 140), rgb(30, 32, 48))
 	t.status = st(fg, rgb(30, 32, 48))
 	t.status_hotkey = st(rgb(255, 150, 100), rgb(30, 32, 48))
+	t.error = st(pal(.White), rgb(180, 45, 55), {.Bold})
 	return t
 }
 
@@ -201,6 +204,7 @@ gruvbox_dark :: proc() -> Theme {
 	t.menu_disabled = st(gray, bg0h)
 	t.status = st(fg, bg0h)
 	t.status_hotkey = st(orange, bg0h)
+	t.error = st(fg0, rgb(204, 36, 29), {.Bold})
 	return t
 }
 
@@ -255,6 +259,7 @@ catppuccin_mocha :: proc() -> Theme {
 	t.menu_disabled = st(ov0, mantle)
 	t.status = st(text, mantle)
 	t.status_hotkey = st(peach, mantle)
+	t.error = st(crust, rgb(243, 139, 168), {.Bold})
 	return t
 }
 
@@ -308,6 +313,7 @@ nord :: proc() -> Theme {
 	t.menu_disabled = st(dim, n1)
 	t.status = st(n4, n1)
 	t.status_hotkey = st(n13, n1)
+	t.error = st(n6, rgb(191, 97, 106), {.Bold})
 	return t
 }
 
@@ -359,6 +365,7 @@ solarized_light :: proc() -> Theme {
 	t.menu_disabled = st(base1, base2)
 	t.status = st(base01, base2)
 	t.status_hotkey = st(orange, base2)
+	t.error = st(base3, rgb(220, 50, 47), {.Bold})
 	return t
 }
 
@@ -408,6 +415,7 @@ amber_crt :: proc() -> Theme {
 	t.menu_disabled = st(dim, bg)
 	t.status = st(amber, bg)
 	t.status_hotkey = st(bright, bg, {.Underline})
+	t.error = st(inp, bright, {.Bold})
 	return t
 }
 

@@ -8,6 +8,7 @@ package ovisiotui
 // and released by the matching `*_destroy` procedure.
 
 import "base:runtime"
+import "core:mem"
 
 Model_Version :: distinct u32
 
@@ -141,6 +142,19 @@ text_model_set :: proc(m: ^Text_Model, text: string, loc := #caller_location) {
 	versioned_model_commit(m)
 }
 
+// Explicitly zero the text bytes, free them and reset the model to "".
+text_model_wipe :: proc(m: ^Text_Model) {
+	versioned_model_edit(m)
+	if len(m.text) == 0 {
+		versioned_model_commit_no_change(m)
+		return
+	}
+	mem.zero_explicit(raw_data(m.text), len(m.text))
+	delete(m.text, m.allocator)
+	m.text = ""
+	versioned_model_commit(m)
+}
+
 // ---------------------------------------------------------------- bool --
 
 Bool_Model :: struct {
@@ -233,10 +247,12 @@ list_model_len :: proc "contextless" (m: ^List_Model) -> int {
 	return len(m.items)
 }
 
-// Replace all items (copied); keeps the selection in range, scrolls to top.
+// Replace all items (copied); keeps the selection in range and scrolls to
+// top unless `keep_scroll` is set.
 list_model_set_items :: proc(
 	m: ^List_Model,
 	items: []string,
+	keep_scroll := false,
 	loc := #caller_location,
 ) {
 	versioned_model_edit(m)
@@ -245,7 +261,9 @@ list_model_set_items :: proc(
 		append(&m.items, clone(it, m.items.allocator, loc))
 	}
 	m.selected = max(0, min(m.selected, len(m.items) - 1))
-	m.top = 0
+	if !keep_scroll {
+		m.top = 0
+	}
 	versioned_model_commit(m)
 }
 

@@ -833,3 +833,117 @@ test_combo_box_in_dialog :: proc(t: ^testing.T) {
 	pump(app)
 	testing.expect(t, dlg.done && dlg.result == tui.ID_CANCEL)
 }
+
+@(test)
+test_plain_styled_label :: proc(t: ^testing.T) {
+	h: Harness
+	harness_init(&h, 40, 10)
+	defer harness_destroy(&h)
+	app := &h.app
+
+	msg: tui.Text_Model
+	tui.text_model_init(&msg, "path: ~/~backup~")
+	defer tui.text_model_destroy(&msg)
+
+	lbl := tui.new_label(&msg)
+	lbl.plain = true
+	lbl.stretch = true
+	lbl.has_style = true
+	lbl.style = tui.app_theme(app).error
+	tui.desktop_set_root(app.desktop, tui.new_pane("Test", lbl))
+	tui.app_draw(app)
+
+	s := screen_text(app)
+	testing.expect(t, strings.contains(s, "path: ~/~backup~"))
+	// Background style fills the entire label rectangle, including trailing
+	// cells.
+	last_x := tui.rect_right(lbl.rect) - 1
+	testing.expect_value(
+		t,
+		tui.canvas_get(&app.canvas, last_x, lbl.rect.y).style,
+		tui.app_theme(app).error,
+	)
+}
+
+@(test)
+test_password_blocks_clipboard :: proc(t: ^testing.T) {
+	pw: tui.Text_Model
+	tui.text_model_init(&pw, "topsecret")
+	defer tui.text_model_destroy(&pw)
+	h: Harness
+	harness_init(&h, 50, 12)
+	defer harness_destroy(&h)
+	app, be := &h.app, &h.be
+
+	ti := tui.new_text_input(&pw)
+	ti.password = true
+	tui.desktop_set_root(app.desktop, tui.new_pane("Auth", ti))
+	tui.app_focus(app, ti)
+	tui.app_draw(app)
+
+	// Select all and try Ctrl+X: must not cut or copy to clipboard.
+	tui.test_backend_feed(be, "\x01\x18")
+	pump(app)
+	testing.expect_value(t, pw.text, "topsecret")
+	testing.expect_value(t, app.ctx.clipboard, "")
+
+	// Ctrl+C on selected password must not copy to clipboard (instead quits).
+	tui.test_backend_feed(be, "\x01\x03")
+	_, ok := tui.app_poll(app, 0)
+	testing.expect(t, ok) // Ctrl+A
+	ev, ok2 := tui.app_poll(app, 0)
+	testing.expect(t, !ok2 && ev.kind == .Quit)
+	testing.expect_value(t, app.ctx.clipboard, "")
+}
+
+@(test)
+test_list_box_no_typeahead_and_width :: proc(t: ^testing.T) {
+	items: tui.List_Model
+	tui.list_model_init(&items, {"alpha", "bravo", "charlie", "delta", "echo"})
+	defer tui.list_model_destroy(&items)
+	h: Harness
+	harness_init(&h, 30, 6)
+	defer harness_destroy(&h)
+	app, be := &h.app, &h.be
+
+	lb := tui.new_list_box(&items)
+	lb.no_typeahead = true
+	pane := tui.new_pane("List", lb)
+	pane.pad_x = 0
+	tui.desktop_set_root(app.desktop, pane)
+	tui.app_focus(app, lb)
+	tui.app_draw(app)
+
+	// Pane inner rect is 28x4, 5 items > 4 rows -> scrollbar is visible.
+	testing.expect(t, tui.list_box_has_scrollbar(lb))
+	testing.expect_value(t, tui.list_box_content_width(lb), lb.rect.w - 2)
+
+	// Typing 'd' must not jump to "delta" and must arrive unhandled.
+	tui.test_backend_feed(be, "d")
+	evs := pump(app)
+	testing.expect_value(t, items.selected, 0)
+	testing.expect(t, len(evs) == 1 && evs[0].kind == .Key && !evs[0].handled)
+}
+
+@(test)
+test_app_drain_input :: proc(t: ^testing.T) {
+	h: Harness
+	harness_init(&h, 40, 10)
+	defer harness_destroy(&h)
+	app, be := &h.app, &h.be
+
+	tui.test_backend_feed(be, "abc")
+	tui.app_post(app, tui.event_key({key = .Character, ch = 'x'}))
+	tui.test_backend_resize(be, 50, 15)
+	testing.expect(t, !tui.app_drain_input(app))
+	testing.expect_value(t, tui.app_screen_size(app), tui.Size{50, 15})
+	// Only the resize event remains; stale keys were discarded.
+	evs := pump(app)
+	testing.expect(t, len(evs) == 1 && evs[0].kind == .Resize)
+
+	// Ctrl-C (0x03) during blocking work returns true and posts .Quit.
+	tui.test_backend_feed(be, "m\x03u")
+	testing.expect(t, tui.app_drain_input(app))
+	ev, ok := tui.app_poll(app, 0)
+	testing.expect(t, !ok && ev.kind == .Quit)
+}

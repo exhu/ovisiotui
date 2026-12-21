@@ -308,3 +308,66 @@ test_theme_by_name :: proc(t: ^testing.T) {
 		testing.expect(t, found_ok && found.name == th.name)
 	}
 }
+
+@(test)
+test_markup_escaping :: proc(t: ^testing.T) {
+	Case :: struct {
+		raw, plain: string,
+		hot:        rune,
+		hot_col:    int,
+		width:      int,
+	}
+	cases := [?]Case {
+		{"~O~K", "OK", 'o', 0, 2},
+		{"~~/file", "~/file", 0, -1, 6},
+		{"Open ~~/~f~ile", "Open ~/file", 'f', 7, 11},
+		{"~a~~~b", "a~b", 'a', 0, 3},
+		{"~~~b~", "~b", 'b', 1, 2},
+		{"~~~~", "~~", 0, -1, 2},
+	}
+	c: tui.Canvas
+	tui.canvas_init(&c, 20, 1)
+	defer tui.canvas_destroy(&c)
+	normal := tui.st(.White, .Blue)
+	hot_st := tui.st(.Yellow, .Blue)
+	for tc in cases {
+		mk := tui.parse_markup(tc.raw)
+		testing.expect_value(t, mk.hot, tc.hot)
+		testing.expect_value(t, mk.hot_col, tc.hot_col)
+		testing.expect_value(t, mk.width, tc.width)
+		testing.expect_value(t, tui.markup_plain(mk), tc.plain)
+
+		tui.canvas_fill(&c, {0, 0, 20, 1}, ' ', normal)
+		w := tui.draw_markup(&c, 0, 0, mk, normal, hot_st)
+		testing.expect_value(t, w, tc.width)
+		row := strings.trim_right(tui.canvas_row_text(&c, 0), " ")
+		testing.expect_value(t, row, tc.plain)
+		if tc.hot_col >= 0 {
+			got := tui.canvas_get(&c, tc.hot_col, 0).style
+			testing.expect_value(t, got, hot_st)
+		}
+	}
+}
+
+@(test)
+test_text_model_wipe_and_list_keep_scroll :: proc(t: ^testing.T) {
+	tm: tui.Text_Model
+	tui.text_model_init(&tm, "secret")
+	defer tui.text_model_destroy(&tm)
+	v := tm.version
+	tui.text_model_wipe(&tm)
+	testing.expect_value(t, tm.text, "")
+	testing.expect(t, tm.version > v)
+	v2 := tm.version
+	tui.text_model_wipe(&tm) // no-op when already empty
+	testing.expect_value(t, tm.version, v2)
+
+	lm: tui.List_Model
+	tui.list_model_init(&lm, {"a", "b", "c", "d", "e"})
+	defer tui.list_model_destroy(&lm)
+	tui.list_model_set_top(&lm, 3)
+	tui.list_model_set_items(&lm, {"a", "b", "c", "d", "e"}, keep_scroll = true)
+	testing.expect_value(t, lm.top, 3)
+	tui.list_model_set_items(&lm, {"a", "b"})
+	testing.expect_value(t, lm.top, 0)
+}

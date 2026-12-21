@@ -11,7 +11,9 @@ List_Box :: struct {
 	model:                   ^List_Model, // not owned unless &own_model
 	own_model:               List_Model,
 	pref_width, pref_height: int,
+	no_typeahead:            bool, // do not consume character keys to jump
 	last_sel:                int,
+	last_version:            Model_Version,
 	drag_bar:                bool,
 }
 
@@ -25,6 +27,7 @@ new_list_box :: proc(
 	lb.model = m != nil ? m : &lb.own_model
 	lb.pref_width, lb.pref_height = 24, 8
 	lb.last_sel = -1
+	lb.last_version = max(Model_Version)
 	lb.weight_x, lb.weight_y = 1, 1
 	return lb
 }
@@ -34,9 +37,16 @@ page :: proc(lb: ^List_Box) -> int {
 	return max(1, lb.rect.h)
 }
 
-@(private = "file")
-has_bar :: proc(lb: ^List_Box) -> bool {
+// True when the vertical scrollbar is shown for the current items and rect.
+list_box_has_scrollbar :: proc(lb: ^List_Box) -> bool {
 	return list_model_len(lb.model) > lb.rect.h && lb.rect.h >= 3
+}
+
+// Usable text width inside `lb.rect`, excluding the 1-cell left margin and
+// the vertical scrollbar (if shown).
+list_box_content_width :: proc(lb: ^List_Box) -> int {
+	bar := list_box_has_scrollbar(lb) ? 1 : 0
+	return max(0, lb.rect.w - 1 - bar)
 }
 
 @(private = "file")
@@ -92,7 +102,7 @@ list_box_handle :: proc(ctx: ^Context, lb: ^List_Box, e: ^Event) -> bool {
 			ctx_activate(ctx, lb.id)
 		}
 	case .Character:
-		if !key_printable(e.key) {
+		if lb.no_typeahead || !key_printable(e.key) {
 			return false
 		}
 		// Jump to the next item starting with the typed letter.
@@ -129,7 +139,7 @@ list_box_handle_mouse :: proc(
 	if me.button != 0 {
 		return false
 	}
-	on_bar := has_bar(lb) && me.x == rect_right(r) - 1
+	on_bar := list_box_has_scrollbar(lb) && me.x == rect_right(r) - 1
 	#partial switch me.kind {
 	case .Press:
 		lb.drag_bar = on_bar
@@ -164,13 +174,14 @@ list_box_draw :: proc(c: ^Canvas, ctx: ^Context, lb: ^List_Box) {
 	t := &ctx.theme
 	m := lb.model
 	r := lb.rect
-	if m.selected != lb.last_sel {
+	if m.selected != lb.last_sel || m.version != lb.last_version {
 		lb.last_sel = m.selected
+		lb.last_version = m.version
 		ensure_visible(lb)
 	}
 	list_model_set_top(m, clamp_top(lb, m.top))
 	focused := ctx_is_focused(ctx, lb)
-	bar := has_bar(lb)
+	bar := list_box_has_scrollbar(lb)
 	w := r.w - (bar ? 1 : 0)
 	for row in 0 ..< r.h {
 		i := m.top + row

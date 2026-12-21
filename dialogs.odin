@@ -156,7 +156,9 @@ file_dialog :: proc(
 	add(body, list, 1)
 	add(body, new_label("File ~n~ame:", name_in))
 	add(body, name_in)
-	add(body, new_label(&s.status_m))
+	status_lbl := new_label(&s.status_m)
+	status_lbl.plain = true
+	add(body, status_lbl)
 
 	d := new_dialog(title, body)
 	defer widget_destroy(d)

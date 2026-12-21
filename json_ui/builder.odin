@@ -1160,6 +1160,12 @@ build_label :: proc(
 	} else {
 		lbl = tui.new_label(opt_string(obj, "text", "", path) or_return)
 	}
+	plain, perr := opt_bool(obj, "plain", false, path)
+	if perr != nil {
+		tui.widget_destroy(lbl)
+		return nil, perr
+	}
+	lbl.plain = plain
 	target, terr := opt_string(obj, "target", "", path)
 	if terr != nil {
 		tui.widget_destroy(lbl)
@@ -1330,6 +1336,7 @@ build_list_box :: proc(
 	sel := opt_int(obj, "selected", -1, path) or_return
 	width := opt_int(obj, "prefWidth", 24, path) or_return
 	height := opt_int(obj, "prefHeight", 8, path) or_return
+	no_ta := opt_bool(obj, "noTypeahead", false, path) or_return
 	lb := tui.new_list_box(m)
 	if init {
 		if "items" in obj {
@@ -1341,6 +1348,7 @@ build_list_box :: proc(
 	}
 	lb.pref_width = width
 	lb.pref_height = height
+	lb.no_typeahead = no_ta
 	return lb, nil
 }
 

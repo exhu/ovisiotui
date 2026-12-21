@@ -12,9 +12,11 @@ package ovisiotui
 // references and are never freed by widgets.
 
 import "base:runtime"
+import "core:mem"
 import "core:slice"
 import "core:strings"
 import "core:unicode"
+import "core:unicode/utf8"
 
 // Conventional dialog result / button ids. Use values >= 100 for application
 // ids.
@@ -72,8 +74,9 @@ ctx_set_clipboard :: proc(ctx: ^Context, s: string) {
 
 // ------------------------------------------------------------- markup --
 
-// `"~O~K"` style text with a highlighted hotkey letter. `text` is the raw
-// markup (tildes included); nothing is allocated.
+// `"~O~K"` style text with a highlighted hotkey letter (`~~` escapes a
+// literal `~` outside a hotkey span). `text` is the raw markup (tildes
+// included); nothing is allocated.
 Markup :: struct {
 	text:    string,
 	hot:     rune, // lower-cased hotkey character, 0 if none
@@ -87,27 +90,53 @@ parse_markup :: proc(s: string) -> Markup {
 		hot_col = -1,
 	}
 	in_hot := false
-	for c in s {
-		if c == '~' {
+	for i := 0; i < len(s); {
+		if s[i] == '~' {
+			if !in_hot && i + 1 < len(s) && s[i + 1] == '~' {
+				m.width += 1
+				i += 2
+				continue
+			}
 			in_hot = !in_hot
+			i += 1
 			continue
 		}
+		c, size := utf8.decode_rune_in_string(s[i:])
 		if in_hot && m.hot == 0 {
 			m.hot = unicode.to_lower(c)
 			m.hot_col = m.width
 		}
 		m.width += char_width(c)
+		i += size
 	}
 	return m
 }
 
-// The markup text without tildes, allocated with `allocator`.
+// The markup text without hotkey tildes (unescaping `~~` to `~`), allocated
+// with `allocator`.
 markup_plain :: proc(
 	m: Markup,
 	allocator := context.temp_allocator,
 ) -> string {
-	s, _ := strings.remove_all(m.text, "~", allocator)
-	return s
+	b := strings.builder_make(0, len(m.text), allocator)
+	in_hot := false
+	s := m.text
+	for i := 0; i < len(s); {
+		if s[i] == '~' {
+			if !in_hot && i + 1 < len(s) && s[i + 1] == '~' {
+				strings.write_byte(&b, '~')
+				i += 2
+				continue
+			}
+			in_hot = !in_hot
+			i += 1
+			continue
+		}
+		c, size := utf8.decode_rune_in_string(s[i:])
+		strings.write_rune(&b, c)
+		i += size
+	}
+	return strings.to_string(b)
 }
 
 // Draw markup text; returns the width drawn.
@@ -118,16 +147,28 @@ draw_markup :: proc(
 	normal, hot: Style,
 ) -> int {
 	cx := x
-	for ch in m.text {
-		if ch == '~' {
+	in_hot := false
+	s := m.text
+	for i := 0; i < len(s); {
+		if s[i] == '~' {
+			if !in_hot && i + 1 < len(s) && s[i + 1] == '~' {
+				canvas_put(c, cx, y, '~', normal)
+				cx += 1
+				i += 2
+				continue
+			}
+			in_hot = !in_hot
+			i += 1
 			continue
 		}
+		ch, size := utf8.decode_rune_in_string(s[i:])
 		w := char_width(ch)
 		canvas_put(c, cx, y, ch, cx - x == m.hot_col ? hot : normal)
 		if w == 2 {
 			canvas_put(c, cx + 1, y, 0, normal)
 		}
 		cx += w
+		i += size
 	}
 	return cx - x
 }
@@ -238,6 +279,12 @@ widget_destroy :: proc(w: ^Widget) {
 		}
 		delete(v.items)
 	case ^Text_Input:
+		if v.password {
+			if len(v.buf) > 0 {
+				mem.zero_explicit(raw_data(v.buf), len(v.buf) * size_of(rune))
+			}
+			text_model_wipe(&v.own_model)
+		}
 		delete(v.buf)
 		text_model_destroy(&v.own_model)
 	case ^Text_Area:
@@ -417,7 +464,10 @@ widget_focusable :: proc(w: ^Widget) -> bool {
 widget_hotkey :: proc(w: ^Widget) -> rune {
 	#partial switch v in w.variant {
 	case ^Label:
-		return v.target != nil ? parse_markup(label_text(v)).hot : 0
+		if v.target == nil || v.plain {
+			return 0
+		}
+		return parse_markup(label_text(v)).hot
 	case ^Button:
 		return parse_markup(v.label).hot
 	case ^Checkbox:

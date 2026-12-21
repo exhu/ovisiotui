@@ -43,4 +43,5 @@ Theme :: struct {
 	menu_disabled:       Style,
 	status:              Style,
 	status_hotkey:       Style,
+	error:               Style,
 }

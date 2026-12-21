@@ -14,6 +14,7 @@ Label :: struct {
 	text:         string, // owned; ignored when `model` is set
 	model:        ^Text_Model,
 	target:       ^Widget, // focused by the hotkey; not owned
+	plain:        bool, // draw text verbatim without ~hotkey~ markup
 	has_style:    bool,
 	style:        Style,
 }
@@ -62,7 +63,8 @@ label_measure :: proc(_: ^Context, l: ^Label) -> Size {
 	w, h := 0, 0
 	s := label_text(l)
 	for line in strings.split_lines_iterator(&s) {
-		w = max(w, parse_markup(line).width)
+		lw := l.plain ? text_width(line) : parse_markup(line).width
+		w = max(w, lw)
 		h += 1
 	}
 	return {w, max(1, h)}
@@ -76,9 +78,16 @@ label_draw :: proc(c: ^Canvas, ctx: ^Context, l: ^Label) {
 	hot := l.target != nil ? ctx.theme.hotkey : st
 	y := l.rect.y
 	canvas_push_clip(c, l.rect)
+	if l.has_style {
+		canvas_fill(c, l.rect, ' ', st)
+	}
 	s := label_text(l)
 	for line in strings.split_lines_iterator(&s) {
-		draw_markup(c, l.rect.x, y, parse_markup(line), st, hot)
+		if l.plain {
+			canvas_text(c, l.rect.x, y, line, st)
+		} else {
+			draw_markup(c, l.rect.x, y, parse_markup(line), st, hot)
+		}
 		y += 1
 	}
 	canvas_pop_clip(c)
