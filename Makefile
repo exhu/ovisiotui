@@ -17,7 +17,7 @@ ODINFMT ?= odinfmt
 BUILD   ?= build
 
 EXAMPLES := hello_dialog checkboxes progress file_dialog editor settings combobox \
-	theme_switcher json_app
+	theme_switcher json_app validation
 TOOLS    := ui_preview
 PROGRAMS := $(EXAMPLES) $(TOOLS)
 

@@ -980,10 +980,7 @@ test_menu_and_dialog_shadows_preserve_text :: proc(t: ^testing.T) {
 				{
 					{
 						"~F~ile",
-						{
-							{text = "~O~pen", id = 1},
-							{text = "~Q~uit", id = 2},
-						},
+						{{text = "~O~pen", id = 1}, {text = "~Q~uit", id = 2}},
 					},
 				},
 			),
@@ -1045,4 +1042,63 @@ test_menu_and_dialog_shadows_preserve_text :: proc(t: ^testing.T) {
 		testing.expect(t, d_chars > 0)
 		tui.app_close_dialog(app, tui.ID_OK)
 	}
+}
+
+@(test)
+test_dialog_validation :: proc(t: ^testing.T) {
+	// A non-closing OK button lets the application reject the input, show
+	// an error line and keep the dialog open.
+	for make_theme in tui.BUILTIN_THEMES {
+		theme := make_theme()
+		testing.expectf(t, theme.error != {}, "%s: no error style", theme.name)
+	}
+
+	value, error: tui.Text_Model
+	tui.text_model_init(&value, "12")
+	defer tui.text_model_destroy(&value)
+	tui.text_model_init(&error)
+	defer tui.text_model_destroy(&error)
+	h: Harness
+	harness_init(&h, 50, 14)
+	defer harness_destroy(&h)
+	app, be := &h.app, &h.be
+
+	input := tui.new_text_input(&value)
+	lbl := tui.new_label(&error)
+	lbl.plain = true
+	lbl.has_style = true
+	lbl.style = tui.app_theme(app).error
+	body := tui.vbox(0)
+	tui.add(body, input)
+	tui.add(body, lbl)
+	dlg := tui.new_dialog("Check", body)
+	defer tui.widget_destroy(dlg)
+	tui.dialog_add_button(dlg, "~O~K", tui.ID_OK, true, false)
+	tui.dialog_add_button(dlg, "~C~ancel", tui.ID_CANCEL)
+	tui.app_show(app, dlg)
+	pump(app)
+	before := dlg.rect
+
+	// Enter only reports the default button; the dialog stays open.
+	tui.test_backend_feed(be, "\r")
+	testing.expect(t, saw(pump(app), .Activated, tui.ID_OK))
+	testing.expect(t, !dlg.done)
+	tui.text_model_set(&error, "Out of range")
+	tui.app_draw(app)
+	testing.expect(t, strings.contains(screen_text(app), "Out of range"))
+	testing.expect_value(
+		t,
+		tui.canvas_get(&app.canvas, lbl.rect.x, lbl.rect.y).style,
+		tui.app_theme(app).error,
+	)
+	testing.expect_value(t, dlg.rect, before) // the error row was reserved
+
+	// Correct the value: the application accepts it and closes the dialog.
+	tui.test_backend_feed(be, "\x7f\r")
+	testing.expect(t, saw(pump(app), .Activated, tui.ID_OK))
+	testing.expect_value(t, value.text, "1")
+	tui.app_close_dialog(app, tui.ID_OK)
+	testing.expect(t, saw(pump(app), .Dialog_Closed, tui.ID_OK))
+	testing.expect(t, dlg.done)
+	testing.expect_value(t, dlg.result, tui.ID_OK)
 }

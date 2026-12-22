@@ -366,7 +366,11 @@ test_text_model_wipe_and_list_keep_scroll :: proc(t: ^testing.T) {
 	tui.list_model_init(&lm, {"a", "b", "c", "d", "e"})
 	defer tui.list_model_destroy(&lm)
 	tui.list_model_set_top(&lm, 3)
-	tui.list_model_set_items(&lm, {"a", "b", "c", "d", "e"}, keep_scroll = true)
+	tui.list_model_set_items(
+		&lm,
+		{"a", "b", "c", "d", "e"},
+		keep_scroll = true,
+	)
 	testing.expect_value(t, lm.top, 3)
 	tui.list_model_set_items(&lm, {"a", "b"})
 	testing.expect_value(t, lm.top, 0)

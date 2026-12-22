@@ -118,6 +118,7 @@ goes through the Makefile (`make help`):
     make run-hello_dialog       # form dialog with every control
     make run-checkboxes         # tiled panes, models pulled each frame
     make run-progress           # timer-driven progress bar
+    make run-validation         # OK/Cancel form with validated fields, error lines
     make run-file_dialog        # file_dialog() open / save
     make run-editor ARGS=file   # menu, status bar, text area, find
     make run-theme_switcher     # runtime theme change incl. ASCII
